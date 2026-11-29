@@ -533,7 +533,7 @@
       "pickFirst": "Pick a folder first",
       "walk": "one at a time",
       "readNone": "No images in this batch",
-      "readAll": "{n} images sent · {total} total"
+      "readAll": "Sent #{first}-{last} · {total} total"
     },
     "M8ImageFolderSaver": {
       "noFolder": "No target folder set",

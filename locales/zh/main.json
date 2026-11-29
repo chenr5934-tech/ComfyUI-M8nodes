@@ -533,7 +533,7 @@
       "pickFirst": "先选一个文件夹",
       "walk": "逐张下发",
       "readNone": "这一批没读到图",
-      "readAll": "下发 {n} 张 · 共 {total} 张"
+      "readAll": "下发第 {first}-{last} 张 · 共 {total} 张"
     },
     "M8ImageFolderSaver": {
       "noFolder": "还没定目标文件夹",

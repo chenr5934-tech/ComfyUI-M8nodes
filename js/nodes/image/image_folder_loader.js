@@ -80,14 +80,18 @@ async function countImages(node, folder) {
 function applyResult(node, payload) {
   const count = Number(payload?.count) || 0;
   const total = Number(payload?.total) || 0;
+  const start = Number(payload?.start) || 0;
 
   if (!count) {
     M8.setStatus(node, "warn", T("readNone", "这一批没读到图"));
     return;
   }
 
-  M8.setStatus(node, "ok", T("readAll", "下发 {n} 张 · 共 {total} 张", {
-    n: count,
+  // 报起止序号而不是只报张数：`limit` 小于总数时，一眼能看出这次停在第几张、
+  // 后面还剩多少没跑。只看「下发 N 张」分不清「跑完了 N 张」和「从 N 张里取了 N 张」。
+  M8.setStatus(node, "ok", T("readAll", "下发第 {first}-{last} 张 · 共 {total} 张", {
+    first: start + 1,
+    last: start + count,
     total,
   }));
 }
@@ -150,7 +154,9 @@ app.registerExtension({
     nodeType.prototype.onExecuted = function (message) {
       onExecuted?.apply(this, arguments);
       const list = Array.isArray(message?.m8) ? message.m8 : [message?.m8];
-      const payload = list.find((item) => item && item.next !== undefined && item.total !== undefined);
+      // 认领条件是 count + total 同时存在：存图节点用的是同一个 ui.m8 键，
+      // 它给的是 saved/previews/folder，没有这两个字段，不会被误认。
+      const payload = list.find((item) => item && item.count !== undefined && item.total !== undefined);
       if (!payload) return;
       try {
         applyResult(this, payload);

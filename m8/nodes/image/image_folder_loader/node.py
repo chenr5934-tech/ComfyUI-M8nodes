@@ -219,9 +219,30 @@ class M8ImageFolderLoader:
             f"{target_dir} → 第 {start + 1}-{start + count} 张 / 共 {total} 张，{shape_note}",
             shelf=SHELF_IMG,
         )
+        # 逐张一条日志：一次 Queue 只有这一批，控制台里这几行是「真的按顺序读完了」
+        # 的直接证据；下游要是有哪张没跑到，对着编号就能定位断在哪里。
+        for offset, (name, tensor) in enumerate(zip(names, tensors), start=1):
+            height, width = int(tensor.shape[1]), int(tensor.shape[2])
+            log(f"   {offset}/{count}  {name}  {width}x{height}", shelf=SHELF_IMG)
+
         # ui 段只给前端写状态栏用；真正的输出在 result 里，按 OUTPUT_IS_LIST 逐项下发。
+        # 值必须是「列表」：ComfyUI 在 execution.py 里按
+        #   ui = {k: [y for x in uis for y in x[k]] for k in uis[0].keys()}
+        # 摊平每个 key —— 值是 dict 时 `for y in dict` 迭代到的是键名，
+        # 前端只会收到 ["count","total","start","next"] 一串字符串；只有值是 list 才是逐项。
+        # 「下一批」按 start+count 推：还有剩余就是下一批的起始序号，走完了给 None。
+        next_start = start + count
         return {
-            "ui": {"m8": {"count": count, "total": total}},
+            "ui": {
+                "m8": [
+                    {
+                        "count": count,
+                        "total": total,
+                        "start": start,
+                        "next": next_start if next_start < total else None,
+                    }
+                ]
+            },
             "result": (tensors, names, total),
         }
 
