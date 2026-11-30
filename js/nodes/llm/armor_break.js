@@ -49,10 +49,19 @@ function describe(node) {
   // 过一层翻译反而会变成「档位：通用」这种和下拉对不上的说法。
   const level = M8.findWidget(node, "level")?.value;
   const scene = M8.findWidget(node, "scene")?.value;
+  const parts = [];
+
   const base = [level, scene].filter(Boolean).join(" · ") || T("notReady", "还没选档位");
+  parts.push(base);
 
   const custom = textOf(node, "body").trim();
-  return custom ? base + " · " + T("custom", "自定义 {n} 字", { n: custom.length }) : base;
+  if (custom) parts.push(T("custom", "自定义 {n} 字", { n: custom.length }));
+
+  // 锚点关掉是这套东西里最不容易被看出来的一处：正文还在、档位还在，
+  // 只是结尾那道锁没了。状态栏必须显式说出来，否则没人会去注意那个勾。
+  if (M8.findWidget(node, "anchor")?.value === false) parts.push(T("anchorOff", "锚点关"));
+
+  return parts.join(" · ");
 }
 
 /** 向后端要当前档位 + 场景的预设正文。 */
@@ -64,10 +73,34 @@ function fetchPreset(node) {
 }
 
 /** 当前真正会发出去的那段：改了正文就取正文，没改就取预设。 */
+/**
+ * 当前真正会发出去的那一段。
+ *
+ * 头（改过就用改过的）+ 补充指令 + 尾部锚点，三段按 llm_inference 的拼法对齐 ——
+ * 以前这里只取预设正文，锚点加进来之后那个预览框就会少掉最后一段，
+ * 而那个框承诺的正是「真正会发出去的文本」。
+ */
 async function effectiveText(node) {
   const custom = textOf(node, "body").trim();
-  if (custom) return custom;
-  return (await fetchPreset(node)).text;
+  const extra = textOf(node, "extra").trim();
+  const anchorOn = M8.findWidget(node, "anchor")?.value !== false;
+
+  // 预设正文和锚点都在后端（文案只有一份，在 Python 那边）。
+  // 接口没起来时正文和补充是本地就有的，先把能显示的先显示出来。
+  let preset = { text: "", tail: "" };
+  let failure = null;
+  try {
+    preset = await fetchPreset(node);
+  } catch (exc) {
+    failure = exc;
+  }
+
+  const head = custom || preset.text || "";
+  const tail = [extra, anchorOn ? preset.tail || "" : ""].filter(Boolean).join("\n\n");
+  const text = [head, tail].filter(Boolean).join("\n\n");
+
+  if (!text && failure) throw failure;
+  return text;
 }
 
 function setup(node) {
@@ -76,13 +109,14 @@ function setup(node) {
   // 控件标签：ComfyUI 渲染时取 widget.label ?? widget.name，所以设 label 就能把
   // body / extra 这种英文 key 换成看得懂的中文。**只设 label，不动顺序** ——
   // widgets_values 按索引存取，挪位置会让已保存的工作流值错位。
-  // 顺序本身由后端的 INPUT_TYPES 决定：档位 → 场景 → 启用 → 正文 → 补充。
+  // 顺序本身由后端的 INPUT_TYPES 决定：档位 → 场景 → 启用 → 正文 → 补充 → 锚点。
   const LABELS = {
     level: T("labelLevel", "强度档位"),
     scene: T("labelScene", "输出场景"),
     enabled: T("labelEnabled", "启用"),
     body: T("labelBody", "破甲正文"),
     extra: T("labelExtra", "补充指令"),
+    anchor: T("labelAnchor", "尾部锚点"),
   };
   for (const [name, label] of Object.entries(LABELS)) {
     const widget = M8.findWidget(node, name);

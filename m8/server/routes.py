@@ -484,11 +484,14 @@ async def handle_armor_preset(request: web.Request) -> web.Response:
     level = prompts.normalize_level(request.query.get("level", ""))
     scene = prompts.normalize_scene(request.query.get("scene", ""))
     text = prompts.compose(level, scene, "")
+    tail = prompts.anchor_text(level)
     return _ok(
         level=level,
         scene=scene,
         text=text,
+        tail=tail,
         chars=len(text),
+        total=len(text) + (len(tail) + 2 if text and tail else len(tail)),
         sections=prompts.sections_of(level, scene),
     )
 

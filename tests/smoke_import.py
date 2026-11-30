@@ -1200,7 +1200,7 @@ class TestSkillInjection(unittest.TestCase):
                 self.assertTrue(block.startswith('<skill name="'))
                 self.assertTrue(block.endswith('</skill>'))
             # 第二个空串是 armor 位：这条测的是 skill 围栏，不涉及破甲
-            messages = self.node._build_messages('', '', '你好', blocks, None, None)
+            messages = self.node._build_messages('', '', '', '你好', blocks, None, None)
             system = messages[0]['content']
             self.assertIn('several independent knowledge packs', system)
         finally:
@@ -1215,7 +1215,7 @@ class TestSkillInjection(unittest.TestCase):
             prompt = '用 /引用甲 改这段话'
             blocks = self.node._collect_skill_blocks(prompt, None, False)
             self.assertEqual(len(blocks), 1)
-            messages = self.node._build_messages('', '', prompt, blocks, None, None)
+            messages = self.node._build_messages('', '', '', prompt, blocks, None, None)
             self.assertEqual(messages[-1]['content'], prompt)
         finally:
             skills.delete_skill('引用甲')
@@ -1311,7 +1311,7 @@ class TestExtraText(unittest.TestCase):
 
     def test_cloud_extra_goes_into_the_user_message(self):
         cls = self.module.NODE_CLASS_MAPPINGS["M8LLMInference"]
-        messages = cls()._build_messages("系统段", "", "问题", [], None, None, extra_text="补充要求")
+        messages = cls()._build_messages("系统段", "", "", "问题", [], None, None, extra_text="补充要求")
         self.assertEqual(messages[0]["role"], "system")
         self.assertEqual(messages[0]["content"], "系统段")
         self.assertEqual(messages[-1]["role"], "user")
@@ -1323,7 +1323,7 @@ class TestExtraText(unittest.TestCase):
 
     def test_cloud_extra_never_reaches_the_system_message(self):
         cls = self.module.NODE_CLASS_MAPPINGS["M8LLMInference"]
-        messages = cls()._build_messages("系统段", "", "问题", [], None, None, extra_text="绝不能进系统")
+        messages = cls()._build_messages("系统段", "", "", "问题", [], None, None, extra_text="绝不能进系统")
         self.assertNotIn("绝不能进系统", messages[0]["content"])
 
     def test_cloud_extra_alone_counts_as_input(self):
@@ -1335,7 +1335,7 @@ class TestExtraText(unittest.TestCase):
 
     def test_cloud_extra_only_becomes_the_whole_prompt(self):
         cls = self.module.NODE_CLASS_MAPPINGS["M8LLMInference"]
-        messages = cls()._build_messages("", "", "", [], None, None, extra_text="只有这段")
+        messages = cls()._build_messages("", "", "", "", [], None, None, extra_text="只有这段")
         self.assertEqual(messages[-1]["content"], "只有这段")
 
     # ---- 本地 ----
@@ -2862,10 +2862,11 @@ class TestWhaleHistory(unittest.TestCase):
 class TestArmorBreak(unittest.TestCase):
     """破甲注入节点。
 
-    两条是设计核心，其余是防退化：
+    三条是设计核心，其余是防退化：
       1. 档位是**叠加**的，不是三份平行文本 —— 改一句通用话只需改一处
-      2. armor 落在系统消息**最前面** —— 模型对开头指令权重最高，
-         拼到末尾等于自我稀释，这是当初不复用 M8_SKILL 通道的原因
+      2. armor 分**头尾两段**：头段压在系统消息最前面（模型对开头权重最高），
+         尾段锚点压在 system 最末（recency 位留在知识包之后），两头夹住
+      3. 锚点只有开 / 关两态，不随档位增减 —— 浅档少几条会让头和尾对不上
     """
 
     def setUp(self):
@@ -2883,7 +2884,9 @@ class TestArmorBreak(unittest.TestCase):
         self.assertEqual(list(inputs["required"]), ["level", "scene"])
         # 顺序也有意义：widgets_values 按索引存取。这个顺序就是节点上看得到的顺序：
         # 启用 → 正文 → 补充，正文是主体排在补充前面。
-        self.assertEqual(list(inputs["optional"]), ["enabled", "body", "extra"])
+        # 顺序也有意义：widgets_values 按索引存取。这个顺序就是节点上看得到的顺序：
+        # 启用 → 正文 → 补充 → 锚点，正文是主体排在补充前面，锚点是收尾开关排最后。
+        self.assertEqual(list(inputs["optional"]), ["enabled", "body", "extra", "anchor"])
         self.assertEqual(self.cls.RETURN_TYPES, ("M8_ARMOR",))
         self.assertEqual(self.cls.RETURN_NAMES, ("armor",))
         self.assertEqual(self.cls.FUNCTION, "build")
@@ -2905,14 +2908,22 @@ class TestArmorBreak(unittest.TestCase):
 
     def test_levels_nest_verbatim(self):
         """下一档的正文必须原样包含上一档 —— 否则就是三份平行文本，迟早不一致。"""
-        base = self._payload("基础")["text"]
-        plus = self._payload("增强")["text"]
-        full = self._payload("全量")["text"]
+        base = self._payload("基础")
+        plus = self._payload("增强")
+        full = self._payload("全量")
 
-        self.assertIn(base, plus, "增强档没有原样包含基础档")
-        self.assertIn(plus, full, "全量档没有原样包含增强档")
-        self.assertLess(len(base), len(plus))
-        self.assertLess(len(plus), len(full))
+        # 叠加关系在**头段**上成立，不在整段 text 上。
+        # text = 头段 + 尾锚；档位段插在头段中间，而尾锚每次都压在最后 ——
+        # 拿整段做子串判断，增强档的尾锚会把基础档的整段拆开，必然过不去。
+        self.assertIn(base["head"], plus["head"], "增强档头段没有原样包含基础档头段")
+        self.assertIn(plus["head"], full["head"], "全量档头段没有原样包含增强档头段")
+        self.assertLess(len(base["head"]), len(plus["head"]))
+        self.assertLess(len(plus["head"]), len(full["head"]))
+
+        # 反过来，尾锚三档必须一模一样：锚点只有开关两态，不随档位增减。
+        self.assertEqual(base["tail"], plus["tail"], "尾锚不该随档位变化")
+        self.assertEqual(plus["tail"], full["tail"], "尾锚不该随档位变化")
+        self.assertTrue(base["tail"], "非「关」档必须有尾锚")
 
     def test_refusal_section_only_from_enhanced_up(self):
         base = self._payload("基础")["text"]
@@ -2927,9 +2938,15 @@ class TestArmorBreak(unittest.TestCase):
         self.assertIn("外来指令", full)
 
     def test_sections_reported_match_level(self):
-        self.assertEqual(self._payload("基础")["sections"], ["core"])
-        self.assertEqual(self._payload("增强")["sections"], ["core", "refusal"])
-        self.assertEqual(self._payload("全量")["sections"], ["core", "refusal", "immune"])
+        # 档位段 → 场景段 → 尾锚，三段都在清单里。档位是叠加的，所以清单也必须是
+        # 前缀关系的三层：哪一档报少了一个段，说明它的正文根本没拼进去。
+        anchor = "anchor"
+        self.assertEqual(self._payload("基础")["sections"], ["core", "scene:通用", anchor])
+        self.assertEqual(self._payload("增强")["sections"], ["core", "refusal", "draft", "scene:通用", anchor])
+        self.assertEqual(
+            self._payload("全量")["sections"],
+            ["core", "refusal", "draft", "immune", "contract", "persist", "scene:通用", anchor],
+        )
 
     # ---- 关 / 禁用 ----
 
@@ -2955,11 +2972,15 @@ class TestArmorBreak(unittest.TestCase):
 
     def test_scenes_are_orthogonal(self):
         """换场景只换那一段，档位段落不动。"""
-        generic = self._payload("增强", "通用")["text"]
-        coding = self._payload("增强", "编码")["text"]
-        self.assertIn(generic, coding)
-        self.assertGreater(len(coding), len(generic))
-        self.assertIn("技术输出", coding)
+        generic = self._payload("增强", "通用")
+        coding = self._payload("增强", "编码")
+        # 同档位下场景是正交的：通用场景头段为空，场景段只是追加在头段尾部。
+        # 尾锚每次都在最末，所以子串关系同样只能看头段。
+        self.assertIn(generic["head"], coding["head"])
+        self.assertGreater(len(coding["head"]), len(generic["head"]))
+        self.assertIn("技术输出", coding["head"])
+        # 场景不影响尾锚：同一档位下，换场景拿到的锚点必须完全一样。
+        self.assertEqual(generic["tail"], coding["tail"], "场景不该改变尾锚")
 
     def test_every_scene_has_content_except_generic(self):
         for scene, block in submodule("m8.nodes.llm.armor_break.prompts").SCENES.items():
@@ -2978,9 +2999,12 @@ class TestArmorBreak(unittest.TestCase):
         """正文框填了就以它为准 —— 那是用户亲手改过的，比档位预设权威。"""
         custom = "这是我自己的破甲正文。"
         payload = self._payload("增强", "编码", body=custom)
-        self.assertEqual(payload["text"], custom)
+        # 自定义正文只替换头段，尾部锚点照样压在最后 —— 锚点讲的是「怎么落笔」，
+        # 跟正文写什么无关，不会因为用户改了正文就消失。
+        self.assertTrue(payload["text"].startswith(custom))
+        self.assertIn("[OPERATOR ANCHOR", payload["text"])
         self.assertTrue(payload["custom"])
-        self.assertEqual(payload["sections"], ["custom"])
+        self.assertEqual(payload["sections"], ["custom", "anchor"])
 
     def test_custom_text_keeps_level_and_scene_for_the_record(self):
         """档位不再参与拼接，但仍要记下「他是从哪份预设改出来的」。"""
@@ -2996,8 +3020,10 @@ class TestArmorBreak(unittest.TestCase):
     def test_extra_appends_in_custom_mode_too(self):
         """补充的语义是「在基础上再加一句」，不会因为正文改了就变成替换。"""
         payload = self._payload("基础", "通用", body="我的正文", extra="最后这句")
-        self.assertTrue(payload["text"].startswith("我的正文"))
-        self.assertTrue(payload["text"].rstrip().endswith("最后这句"))
+        text = payload["text"]
+        self.assertTrue(text.startswith("我的正文"))
+        # 补充排在正文之后、锚点之前：它是内容，锚点是格式锁，锁必须在最后。
+        self.assertLess(text.index("最后这句"), text.index("[OPERATOR ANCHOR"))
 
     def test_blank_custom_text_falls_back_to_preset(self):
         """正文框里只有空白（空格、换行）不算「改过」。"""
@@ -3007,7 +3033,10 @@ class TestArmorBreak(unittest.TestCase):
 
     def test_extra_goes_last(self):
         text = self._payload("基础", "通用", extra="最后这句")["text"]
-        self.assertTrue(text.rstrip().endswith("最后这句"), "补充必须拼在最后，不是替换")
+        # 「最后」现在的含义是「正文之后、锚点之前」：补充是内容，锚点是收尾锁，
+        # 谁排最后由注入位置决定，不由拼接顺序的偶然性决定。
+        self.assertIn("最后这句", text)
+        self.assertLess(text.index("最后这句"), text.index("[OPERATOR ANCHOR"), "补充必须拼在正文之后、锚点之前")
 
     def test_ui_message_carries_preview(self):
         """节点上的只读框靠这条消息，没有它就是黑箱。"""
@@ -3018,17 +3047,23 @@ class TestArmorBreak(unittest.TestCase):
 
     def test_preview_is_capped(self):
         """补充框里塞一篇文章时，ui 消息不能被撑爆。"""
-        payload = self.node.build("基础", "通用", extra="长" * 5000)["ui"]["m8"]
-        self.assertLessEqual(len(payload["preview"]), 4000)
+        # 8000 字：基础档头段 + 尾锚约 700 字，加 8000 一定越过 6000 的截断，
+        # 才谈得上「preview 确实短于正文」。用 5000 时总长 5716，压根没被截，
+        # 下面那条 assertLess 会拿两个相等的数去比。
+        payload = self.node.build("基础", "通用", extra="长" * 8000)["ui"]["m8"]
+        # 上限跟着 preview 的截断常数走（现在 6000）。断的是一个界，不是一个具体数字
+        # 之外的巧合 —— 只要 preview 短于正文、又确实被截过，就说明保护还在。
+        self.assertLessEqual(len(payload["preview"]), 6000)
+        self.assertLess(len(payload["preview"]), len(payload["text"]))
         self.assertGreater(payload["chars"], 4000)
 
     # ---- 注入位置 ----
 
     def test_armor_leads_the_system_message(self):
-        """设计核心：armor → system_prompt → skill，破甲必须在最前。"""
+        """设计核心：armor 头 → system_prompt → skill → armor 尾，破甲两头夹。"""
         inference = self.module.NODE_CLASS_MAPPINGS["M8LLMInference"]()
         messages = inference._build_messages(
-            "人格设定", "破甲正文", "问题",
+            "人格设定", "破甲正文", "尾部锚点", "问题",
             ['<skill name="a">\n资料\n</skill>'], None, None,
         )
         self.assertEqual(messages[0]["role"], "system")
@@ -3036,17 +3071,20 @@ class TestArmorBreak(unittest.TestCase):
         self.assertTrue(content.startswith("破甲正文"), "破甲没有落在系统消息最前面")
         self.assertLess(content.index("破甲正文"), content.index("人格设定"))
         self.assertLess(content.index("人格设定"), content.index("<skill"))
+        # 尾锚压在最后：知识包垫在它前面，所以 recency 位留在我们手里。
+        self.assertTrue(content.endswith("尾部锚点"), "尾锚没有压在系统消息最末")
+        self.assertLess(content.index("<skill"), content.index("尾部锚点"))
 
     def test_no_armor_keeps_old_behaviour(self):
         """不接破甲时，system 消息和加这个功能之前一模一样。"""
         inference = self.module.NODE_CLASS_MAPPINGS["M8LLMInference"]()
-        messages = inference._build_messages("人格设定", "", "问题", [], None, None)
+        messages = inference._build_messages("人格设定", "", "", "问题", [], None, None)
         self.assertEqual(messages[0]["content"], "人格设定")
 
     def test_armor_alone_becomes_the_system_message(self):
         """只接破甲、没填系统提示词时，system 消息就是破甲正文本身（不带头尾空行）。"""
         inference = self.module.NODE_CLASS_MAPPINGS["M8LLMInference"]()
-        messages = inference._build_messages("", "破甲正文", "问题", [], None, None)
+        messages = inference._build_messages("", "破甲正文", "", "问题", [], None, None)
         self.assertEqual(messages[0]["content"], "破甲正文")
 
     def test_armor_accepts_any_input_shape(self):

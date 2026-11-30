@@ -272,6 +272,8 @@
       "labelEnabled": "启用",
       "labelBody": "破甲正文",
       "labelExtra": "补充指令",
+      "labelAnchor": "尾部锚点",
+      "anchorOff": "锚点关",
       "previewEmpty": "（这次没有注入内容）"
     },
     "M8SkillLoader": {

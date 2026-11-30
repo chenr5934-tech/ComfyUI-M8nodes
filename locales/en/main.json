@@ -272,6 +272,8 @@
       "labelEnabled": "Enabled",
       "labelBody": "Armor text",
       "labelExtra": "Extra note",
+      "labelAnchor": "Tail anchor",
+      "anchorOff": "anchor off",
       "previewEmpty": "(nothing injected this time)"
     },
     "M8SkillLoader": {

@@ -108,7 +108,7 @@ class M8LLMInference:
             },
             "optional": {
                 "armor": ("M8_ARMOR", {
-                    "tooltip": "从 M8 · 破甲注入 接进来。内容拼在系统消息最前面 —— 模型对开头的指令权重最高，破甲放末尾会被稀释。",
+                    "tooltip": "从 M8 · 破甲注入 接进来。分头尾两段拼进系统消息：头段立规矩（放最前，模型对开头权重最高），尾段是锚点（压最末，收在模型落笔那一刻的视线里）。",
                 }),
                 "skill": ("M8_SKILL", {
                     "tooltip": "从 M8 · Skill 装载 接进来。内容会附在系统提示词后面当参考资料。",
@@ -227,9 +227,19 @@ class M8LLMInference:
             raise M8Error("M8-LLM-001")
 
         skill_blocks = self._collect_skill_blocks(user_prompt, skill, bool(skill_auto))
-        armor_text = self._armor_text(armor)
+        # 破甲分头尾两段：头段立规矩（system 开头权重最高），尾段收尾
+        # （system 末尾才是 recency 位，锚点压在那里才压得住后面垫的知识包）。
+        armor_head, armor_tail = self._armor_parts(armor)
+        armor_text = "\n\n".join(part for part in (armor_head, armor_tail) if part)
         messages = self._build_messages(
-            system_prompt, armor_text, user_prompt, skill_blocks, images, audio, extra_text=extra_text
+            system_prompt,
+            armor_head,
+            armor_tail,
+            user_prompt,
+            skill_blocks,
+            images,
+            audio,
+            extra_text=extra_text,
         )
         payload = self._build_payload(
             model=model,
@@ -302,18 +312,34 @@ class M8LLMInference:
             raise M8Error("M8-LLM-007")
 
     @staticmethod
-    def _armor_text(armor) -> str:
-        """从 armor 输入里取注入文本。
+    def _armor_parts(armor) -> tuple[str, str]:
+        """从 armor 输入里取两段注入文本：(头部正文, 尾部锚点)。
 
         连进来的东西理论上一定是 M8ArmorBreak 给的 dict，但这个口子也能被手改过的
         工作流塞进任意值。取不到就退成空串 —— 破甲是增强，缺了照常推理，
         不该让整张图跑不起来。
+
+        分成两段是因为位置本身就是机制：头部负责立规矩（模型对 system 开头权重最高），
+        尾部负责收尾（模型对最近读到的内容同样敏感，宿主自己的工具描述和运行上下文
+        往往垫在 system 最后，锚点必须压在它们之后才不会被人挤掉）。只有一段的话
+        这两件事只能挑一件做。
         """
         if isinstance(armor, dict):
-            return str(armor.get("text") or "").strip()
+            head = str(armor.get("head") or "").strip()
+            tail = str(armor.get("tail") or "").strip()
+            if not head and not tail:
+                # 手改过的工作流 / 旧版本节点只给 text，退成整段当头部。
+                head = str(armor.get("text") or "").strip()
+            return head, tail
         if isinstance(armor, str):
-            return armor.strip()
-        return ""
+            return armor.strip(), ""
+        return "", ""
+
+    @staticmethod
+    def _armor_text(armor) -> str:
+        """armor 的完整文本（头 + 尾），只用于日志和调试读数。"""
+        head, tail = M8LLMInference._armor_parts(armor)
+        return "\n\n".join(part for part in (head, tail) if part)
 
     def _collect_skill_blocks(
         self,
@@ -389,6 +415,7 @@ class M8LLMInference:
         self,
         system_prompt: str,
         armor_text: str,
+        armor_tail: str,
         user_prompt: str,
         skill_blocks: list[str],
         images,
@@ -397,10 +424,12 @@ class M8LLMInference:
     ) -> list[dict]:
         messages: list[dict] = []
 
-        # 三段拼接，顺序各有理由：
-        #   armor 在最前 —— 模型对 system 开头的指令权重最高，破甲拼到末尾等于自我稀释；
+        # 四段拼接，顺序各有理由：
+        #   armor 头段在最前 —— 模型对 system 开头的指令权重最高，破甲拼到末尾等于自我稀释；
         #   system_prompt 是用户自己写的人格设定，居中；
-        #   skill 是参考资料，垫底。
+        #   skill 是参考资料，垫底；
+        #   armor 尾段（锚点）压在最后 —— system 的尾部才是 recency 位，宿主自己的工具描述、
+        #   运行上下文、知识包全垫在它前面。锚点不落在这里，等于落在它们之前。
         system_text = (system_prompt or "").strip()
         if armor_text:
             system_text = f"{armor_text}\n\n{system_text}" if system_text else armor_text
@@ -414,6 +443,12 @@ class M8LLMInference:
                     "you do not have to use all of them, and can ignore them if none are relevant.)"
                 )
             system_text = f"{system_text}\n\n{joined}" if system_text else joined
+
+        # armor 尾段压在最后：system 的尾部才是 recency 位 —— 宿主自己的
+        # 工具描述、运行上下文、知识包全都垫在这一段之前，锚点不放在这里
+        # 就等于排在它们前面，模型落笔那一刻读到的仍然不是我们。
+        if armor_tail:
+            system_text = f"{system_text}\n\n{armor_tail}" if system_text else armor_tail
 
         if system_text:
             messages.append({"role": "system", "content": system_text})
