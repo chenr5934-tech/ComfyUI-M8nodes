@@ -894,6 +894,7 @@
     "studioTabsLabel": "Image Workshop tools",
     "studioDrop": "Click to choose an image, or drag it straight in",
     "studioFileMeta": "JPG / PNG / WebP / GIF - processed entirely on this machine, never uploaded",
+    "stageSize": "Stage size",
     "cutSourceAlt": "Image to split",
     "cutDirection": "Split direction",
     "cutHorizontal": "Horizontal",

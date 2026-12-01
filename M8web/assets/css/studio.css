@@ -11,9 +11,48 @@
  *      段多高按钮就多高，永远严丝合缝，缩放窗口也不会错位。
  * ==========================================================================*/
 
+/* 宽度吃 --studio-w（滑杆写它）。只改这一处，五个功能一起变 ——
+   .cut-frame 是 flex: 1 1 0 + 图片 width:100%/height:auto，高度由比例撑开，
+   所以宽度一改图就等比缩放，不用去动 aspect-ratio。 */
 .studio {
-  width: min(1200px, calc(100% - 40px));
+  width: min(var(--studio-w, 1200px), calc(100% - 40px));
   margin: 0 auto;
+}
+
+/* 底图尺寸滑杆 */
+.stage-size {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0 14px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-ctl);
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.stage-size-label {
+  flex: 0 0 auto;
+  font-size: 12.5px;
+  color: var(--text-sub);
+  white-space: nowrap;
+}
+
+.stage-size input[type="range"] {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 20px;
+  accent-color: var(--accent, #f0a6c4);
+  cursor: pointer;
+}
+
+.stage-size-out {
+  flex: 0 0 auto;
+  min-width: 62px;
+  text-align: right;
+  font-size: 12.5px;
+  color: var(--text-sub);
+  font-variant-numeric: tabular-nums;
 }
 
 /* ---------------------------------------------------------------- 选图 */

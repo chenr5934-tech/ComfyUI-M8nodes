@@ -124,6 +124,45 @@ const M8Studio = (() => {
     window.dispatchEvent(new CustomEvent("m8studio:switch", { detail: { tool: tool } }));
   }
 
+  /* ------------------------------------------------------------ 尺寸 */
+
+  /* 一根滑杆管五个功能：它只写 --studio-w，`.studio` 的宽度吃这个变量，
+     图按比例跟着放大缩小。不碰 .cut-frame 的 aspect-ratio —— 那条一碰，
+     竖图会被容器裁掉一半而不是缩小。 */
+  const STAGE_KEY = "m8web.stageSize";
+  const STAGE_MIN = 900;
+  const STAGE_MAX = 1700;
+  const STAGE_DEF = 1200;
+
+  function applyStageSize(px) {
+    let v = Math.round(Number(px));
+    if (!isFinite(v) || v <= 0) v = STAGE_DEF;
+    v = Math.min(STAGE_MAX, Math.max(STAGE_MIN, v));
+    document.documentElement.style.setProperty("--studio-w", v + "px");
+    if (el.stageSize) el.stageSize.value = String(v);
+    if (el.stageSizeOut) el.stageSizeOut.textContent = v + " px";
+    return v;
+  }
+
+  function bindStageSize() {
+    el.stageSize = byId("stageSize");
+    el.stageSizeOut = byId("stageSizeOut");
+    if (!el.stageSize) return;
+
+    /* 隐私模式里 localStorage 会抛，读不到就用默认值，不因此中断整个初始化 */
+    let saved = STAGE_DEF;
+    try {
+      const raw = localStorage.getItem(STAGE_KEY);
+      if (raw !== null && raw !== "") saved = parseInt(raw, 10);
+    } catch (e) { saved = STAGE_DEF; }
+    applyStageSize(saved);
+
+    el.stageSize.addEventListener("input", function () {
+      const v = applyStageSize(el.stageSize.value);
+      try { localStorage.setItem(STAGE_KEY, String(v)); } catch (e) { /* 存不上就算了 */ }
+    });
+  }
+
   /* ------------------------------------------------------------ 入口 */
 
   function byId(id) { return document.getElementById(id); }
@@ -180,6 +219,8 @@ const M8Studio = (() => {
       switchTo(b.dataset.tool);
     });
 
+    /* 先绑尺寸再切工具：switchTo 会触发重排，变量得在那之前就位 */
+    bindStageSize();
     switchTo(state.tool);
   }
 

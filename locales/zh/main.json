@@ -894,6 +894,7 @@
     "studioTabsLabel": "图片工坊的功能",
     "studioDrop": "点击选择图片，或者直接把图拖进来",
     "studioFileMeta": "支持 JPG / PNG / WebP / GIF · 全程在本机处理，不上传",
+    "stageSize": "底图尺寸",
     "cutSourceAlt": "待裁剪的图片",
     "cutDirection": "裁剪方向",
     "cutHorizontal": "横切",
