@@ -341,6 +341,10 @@ const M8Cut = (() => {
       return;
     }
     el.source.src = st.url;
+    /* 和 mask / paint / sticker 对齐：框先有比例，尺寸条（--stage-h × --stage-ar）
+       才有确定的宽高可算。缺这一行，切图模式的框高度只由图片撑开，
+       竖图会直接顶出屏幕。 */
+    el.frame.style.aspectRatio = (st.img.naturalWidth || 1) + " / " + (st.img.naturalHeight || 1);
     setCount(parseInt(el.count.value, 10) || 3);
     setStatus(T("cutStatusHint", "拖动虚线中间的圆点调整位置；点每段旁边的圆钮屏蔽这一段。"));
   }

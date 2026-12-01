@@ -78,6 +78,13 @@ const M8Studio = (() => {
       state.img = img;
       state.url = url;
       state.name = (file.name || "image").replace(/\.[^.]+$/, "");
+      /* 宽高比交给 CSS：.cut-frame 的 max-width = --stage-h × 这个比例，
+         宽度一收，高度就落在上限内，图正好铺满框（覆盖层按百分比定位才不会偏）。
+         宫格模式固定方形，不吃这个值。 */
+      document.documentElement.style.setProperty(
+        "--stage-ar",
+        String((img.naturalWidth || 1) / (img.naturalHeight || 1))
+      );
       el.drop.classList.add("is-hidden");
       el.body.classList.remove("is-hidden");
       el.fileMeta.textContent = file.name + " · " + img.naturalWidth + " × " + img.naturalHeight;
@@ -97,6 +104,8 @@ const M8Studio = (() => {
     }
     state.img = null;
     state.url = "";
+    /* 没图就没有比例可算，清掉让 CSS 落回默认值，否则下一张图会先按旧比例闪一下 */
+    document.documentElement.style.removeProperty("--stage-ar");
     el.fileInput.value = "";
     el.fileMeta.textContent = T("studioFileMeta", "支持 JPG / PNG / WebP / GIF · 全程在本机处理，不上传");
     el.body.classList.add("is-hidden");
@@ -126,19 +135,20 @@ const M8Studio = (() => {
 
   /* ------------------------------------------------------------ 尺寸 */
 
-  /* 一根滑杆管五个功能：它只写 --studio-w，`.studio` 的宽度吃这个变量，
-     图按比例跟着放大缩小。不碰 .cut-frame 的 aspect-ratio —— 那条一碰，
-     竖图会被容器裁掉一半而不是缩小。 */
+  /* 一根滑杆管五个功能：它写的是 --stage-h（底图区域的高度上限）。
+     .cut-frame 吃两条约束 —— max-height 用这个值，max-width 用「高度 × 图片
+     宽高比」，宽高同步收缩，图永远等比铺满框。只卡高度会裁图，只卡宽度对竖图
+     无效，所以必须是这一对。宽高比由 loadFile 写进 --stage-ar。 */
   const STAGE_KEY = "m8web.stageSize";
-  const STAGE_MIN = 900;
-  const STAGE_MAX = 1700;
-  const STAGE_DEF = 1200;
+  const STAGE_MIN = 320;
+  const STAGE_MAX = 1200;
+  const STAGE_DEF = 720;
 
   function applyStageSize(px) {
     let v = Math.round(Number(px));
     if (!isFinite(v) || v <= 0) v = STAGE_DEF;
     v = Math.min(STAGE_MAX, Math.max(STAGE_MIN, v));
-    document.documentElement.style.setProperty("--studio-w", v + "px");
+    document.documentElement.style.setProperty("--stage-h", v + "px");
     if (el.stageSize) el.stageSize.value = String(v);
     if (el.stageSizeOut) el.stageSizeOut.textContent = v + " px";
     return v;

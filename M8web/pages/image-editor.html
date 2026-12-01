@@ -47,14 +47,14 @@
           <p class="status shop-status" id="studioStatus" role="status"></p>
 
           <!-- 底图尺寸：五个功能共用一根滑杆，拖一次全都跟着变。
-               它只写一个 CSS 变量（--studio-w），改的是工作区宽度，图按比例
-               跟着放大缩小。不去碰 .cut-frame 的 aspect-ratio —— 那条一碰，
-               竖图会被容器裁掉而不是缩小。 -->
+               它写的是 --stage-h（底图区域的高度上限），配合 --stage-ar（图片
+               宽高比）在 .cut-frame 上同时算出宽和高 —— 图片永远等比铺满框，
+               既不裁也不留黑边，覆盖层的位置也不会跟图错开。 -->
           <div class="stage-size" id="stageSizeBar">
             <span class="stage-size-label" data-i18n="stageSize">底图尺寸</span>
-            <input type="range" id="stageSize" min="900" max="1700" step="20" value="1200"
+            <input type="range" id="stageSize" min="320" max="1200" step="20" value="720"
                    aria-label="底图尺寸" data-i18n-attr="aria-label:stageSize">
-            <output class="stage-size-out" id="stageSizeOut" for="stageSize">1200 px</output>
+            <output class="stage-size-out" id="stageSizeOut" for="stageSize">720 px</output>
           </div>
 
           <div class="shop-body is-hidden" id="studioBody">

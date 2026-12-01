@@ -11,11 +11,11 @@
  *      段多高按钮就多高，永远严丝合缝，缩放窗口也不会错位。
  * ==========================================================================*/
 
-/* 宽度吃 --studio-w（滑杆写它）。只改这一处，五个功能一起变 ——
-   .cut-frame 是 flex: 1 1 0 + 图片 width:100%/height:auto，高度由比例撑开，
-   所以宽度一改图就等比缩放，不用去动 aspect-ratio。 */
+/* 工作区宽度固定。底图大小由 --stage-h（高度上限）和 --stage-ar（图片宽高比）
+   在 .cut-frame 上算出来 —— 改工作区宽度会连带改右栏布局，竖图也照样撑出屏幕，
+   所以尺寸条只保留「高度」这一个自由度。 */
 .studio {
-  width: min(var(--studio-w, 1200px), calc(100% - 40px));
+  width: min(1200px, calc(100% - 40px));
   margin: 0 auto;
 }
 
@@ -137,6 +137,15 @@
      基准给 0 就只由 flex 分配宽度，跟容器查询不冲突。 */
   flex: 1 1 0;
   min-width: 0;
+  /* 底图尺寸条的两个执行点，必须成对出现：
+     max-height 卡高度上限，max-width 按同一比例卡宽度。
+     只给 max-height —— 宽度是 flex 分配的定值，高度被截断后图片溢出被裁；
+     只给 max-width —— 横图永远顶到列宽，高度不受控。
+     两条一起给，宽高同步收缩，图片始终正好铺满框（覆盖层按百分比定位才不跑偏）。
+     --stage-ar 是图片宽高比，由 studio.js 在图片加载后写到根元素上。 */
+  max-height: var(--stage-h, 720px);
+  max-width: calc(var(--stage-h, 720px) * var(--stage-ar, 1.5));
+  margin-inline: auto;
   border-radius: var(--r-card);
   overflow: hidden;
   background: rgba(0, 0, 0, 0.28);
@@ -696,7 +705,8 @@
 
 /* 拼图板：预览直接显示「拼好的样子」，n 列等分，每格 cover 填满。
    比在图上画几条切点线直观 —— 用户要看的就是最终那张拼图。 */
-#gridFrame { aspect-ratio: 1 / 1; }
+/* 宫格是固定方形，不看底图比例：宽度上限直接等于高度上限 */
+#gridFrame { aspect-ratio: 1 / 1; max-width: var(--stage-h, 720px); }
 
 .grid-board {
   position: absolute;
@@ -990,18 +1000,6 @@
   box-shadow: inset 0 0 0 999px color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
-/* M8-FIX2: 密排 + 画布封顶 */
-#stickerFrame {
-  flex: 0 1 auto;
-  width: fit-content;
-  max-width: 100%;
-  max-height: 58vh;
-  margin: 0 auto;
-}
-#stickerFrame > img {
-  display: block;
-  width: auto;
-  height: auto;
-  max-width: 100%;
-  max-height: 58vh;
-}
+/* 贴纸曾经单独一套（fit-content + 58vh 封顶），结果是同一个工坊里它的预览
+   跟其余四个不是一回事：别的模式图铺满左列，它自己缩在中间留一圈黑。
+   现在尺寸只认 .cut-frame 上那套 --stage-h / --stage-ar，这五条不再需要。 */
