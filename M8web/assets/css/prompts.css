@@ -356,3 +356,88 @@
   .pg-name { flex: 1 1 100%; }
   .pg-group { flex: 1 1 100%; }
 }
+
+/* ---- 检索框（2026-12）----
+   放在分类条上面：先缩小范围再挑分类，比反过来顺手。
+   宽度跟分类条一致，不另起一栏。 */
+.pg-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-item);
+  background: var(--panel-bg);
+  transition: border-color 0.18s var(--ease);
+}
+.pg-search:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+}
+.pg-search-ico {
+  flex: none;
+  font-size: 14px;
+  color: var(--text-3);
+  line-height: 1;
+}
+.pg-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 38px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text-1);
+  font: inherit;
+  font-size: 13px;
+}
+.pg-search-input::placeholder { color: var(--text-3); }
+.pg-search-input::-webkit-search-cancel-button { display: none; }
+.pg-search-clear {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text-3) 22%, transparent);
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+.pg-search-clear:hover { color: var(--text-1); }
+.pg-search-clear.is-hidden { display: none; }
+
+/* ---- 卡面改瀑布流（2026-12）----
+   原来是一条条横排的 1×n：一条占满整宽，图在左、字在右。
+   卡片一多，一屏只看得见三四张，找东西全靠滚。
+   改成分栏瀑布流：宽度够就三栏，每栏内卡片各自不等高，像图墙那样一眼扫完。
+   用 columns 而不是 grid —— 不用测元素高度，浏览器自己排；
+   配 break-inside: avoid 保证一张卡不被劈到两栏去。 */
+.pg-list {
+  display: block;
+  columns: 3 320px;
+  column-gap: 14px;
+}
+.pg-list .pg-row {
+  flex-direction: column;
+  break-inside: avoid;
+  margin: 0 0 14px;
+}
+.pg-list .pg-photo {
+  flex: none;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+}
+.pg-list .pg-body { width: 100%; }
+@media (max-width: 1100px) {
+  .pg-list { columns: 2 280px; }
+}
+@media (max-width: 720px) {
+  .pg-list { columns: 1; }
+  .pg-list .pg-photo { aspect-ratio: 16 / 10; }
+}

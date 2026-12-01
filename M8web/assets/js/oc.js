@@ -49,6 +49,7 @@ const M8OC = (() => {
   const MAX_SIDE = 1024;
 
   const state = {
+    query: "",
     list: [],     // [{ id, name, prompt, image, at, updatedAt }]
     dirty: {},    // id -> true，只活在内存里，不写库
     ready: false,
@@ -166,6 +167,21 @@ const M8OC = (() => {
   }
 
   /* ------------------------------------------------------------ 渲染 */
+
+  // 一个词能不能在这个 OC 上找到：名字 + 特征词正文，两处合一。
+  // 多个词之间是 AND，空串放行 —— 理由同提示词工坊。
+  function matchQuery(rec, query) {
+    const words = String(query || "").toLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length) return true;
+    const hay = [rec.name, rec.prompt]
+      .map(function (v) { return String(v || "").toLowerCase(); })
+      .join("\n");
+    return words.every(function (w) { return hay.indexOf(w) !== -1; });
+  }
+
+  function visibleList(list, query) {
+    return list.filter(function (rec) { return matchQuery(rec, query); });
+  }
 
   function render() {
     if (!el.list) return;
@@ -550,6 +566,8 @@ const M8OC = (() => {
   function init() {
     el = {
       list: byId("ocList"),
+    search: byId("ocSearch"),
+    searchClear: byId("ocSearchClear"),
       empty: byId("ocEmpty"),
       count: byId("ocCount"),
       addBtn: byId("ocAdd"),
@@ -563,6 +581,30 @@ const M8OC = (() => {
       delOk: byId("ocDelOk"),
     };
     if (!el.list) return;
+    /* 检索：input 即时过滤，Esc 或点 × 清空。不做防抖 ——
+       本地数组过滤，几百条也是毫秒级，加延时反而让人觉得打字没反应 */
+    function clearQuery() {
+      if (el.search) el.search.value = "";
+      state.query = "";
+      render();
+      if (el.searchClear) el.searchClear.classList.add("is-hidden");
+      if (el.search) el.search.focus();
+    }
+    if (el.search) {
+      el.search.addEventListener("input", function () {
+        state.query = String(el.search.value || "");
+        render();
+        if (el.searchClear) el.searchClear.classList.toggle("is-hidden", !state.query);
+      });
+      el.search.addEventListener("keydown", function (ev) {
+        if (ev.key === "Escape") clearQuery();
+      });
+    }
+    if (el.searchClear) {
+      el.searchClear.classList.add("is-hidden");
+      el.searchClear.addEventListener("click", clearQuery);
+    }
+
 
     el.addBtn.addEventListener("click", function () { add(); });
     if (el.backupOut) el.backupOut.addEventListener("click", backupOut);

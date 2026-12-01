@@ -54,7 +54,9 @@ const M8Mask = (() => {
     img: null,
     dir: "h",          // h = 横遮（水平黑条），v = 竖遮（竖直黑条）
     count: 3,
-    thick: 12,         // 每条厚度，占图片短边的百分比
+    thick: 12,         // 默认厚度，占图片短边的百分比（新加/未单独调过的条用它）
+    thicks: [],        // 逐条厚度。空位表示这条还用默认值 —— 数组比对象省事，索引就是条序号
+    sel: [],           // 选中的条序号。多条同时选中才允许一起改厚度，单选只改自己
     text: DEFAULT_TEXT,
     centers: [],       // 每条中心位置，百分比（横遮是 y，竖遮是 x）
     drag: -1,
@@ -82,12 +84,42 @@ const M8Mask = (() => {
     return out;
   }
 
+  /* 一条自己的厚度。没单独调过就退回默认值 —— 所有读取厚度的地方都必须走这里，
+     否则「单独调过的那条」会被别处写死的默认值覆盖掉。 */
+  function thickOf(i) {
+    const own = state.thicks[i];
+    return typeof own === "number" ? own : state.thick;
+  }
+
+  /* 所有条合计盖住多少（百分比之和）。每条厚度不同，不能再用「条数 × 厚度」算。 */
+  function sumThick() {
+    let sum = 0;
+    for (let i = 0; i < state.count; i++) sum += thickOf(i);
+    return sum;
+  }
+
+  /* 点一条时的选中变化：按住 Ctrl / Cmd / Shift 是加选，否则单选。
+     点已选中的那条且按住修饰键时取消它 —— 加选和减选走同一个手势，不用记两个。 */
+  function toggleSel(i, additive) {
+    if (!additive) { state.sel = [i]; return; }
+    const at = state.sel.indexOf(i);
+    if (at >= 0) state.sel.splice(at, 1);
+    else state.sel.push(i);
+    state.sel.sort(function (a, b) { return a - b; });
+  }
+
+  /* 真正要改厚度的那一组：有选中就只动选中的，没选中就动全部。
+     用户的要求是「多选才能同时改动」，所以单选时只改一条，绝不悄悄带上别人。 */
+  function thickTargets() {
+    return state.sel.slice();
+  }
+
   /* 一条遮罩在原图上的像素区域。生成和尺寸显示都走这里。 */
   function rectOf(i) {
     const W = state.img ? state.img.naturalWidth : 0;
     const H = state.img ? state.img.naturalHeight : 0;
     const c = state.centers[i];
-    const t = state.thick;
+    const t = thickOf(i);
     if (c === undefined) return { x: 0, y: 0, w: 0, h: 0 };
     if (state.dir === "h") {
       const y = ((c - t / 2) / 100) * H;
@@ -164,6 +196,8 @@ const M8Mask = (() => {
   /* ------------------------------------------------------------ 状态改动 */
 
   function setCount(n) {
+    state.sel = [];
+    state.thicks.length = 0;
     state.count = clamp(Math.round(n), MIN_COUNT, MAX_COUNT);
     state.centers = evenCenters(state.count);
     render();
@@ -182,7 +216,16 @@ const M8Mask = (() => {
   }
 
   function setThick(t) {
-    state.thick = clamp(t, MIN_THICK, MAX_THICK);
+    const v = clamp(t, MIN_THICK, MAX_THICK);
+    const targets = thickTargets();
+    if (targets.length) {
+      /* 选中了就是「改这几条的厚度」，改完它们各自不同；
+         没选中才是「改默认值」，给后面新加的那几条用。 */
+      targets.forEach(function (i) { state.thicks[i] = v; });
+    } else {
+      state.thick = v;
+      state.thicks = [];
+    }
     render();
   }
 
@@ -196,7 +239,11 @@ const M8Mask = (() => {
   function render() {
     renderStrips();
     renderInfo();
-    if (el.thickOut) el.thickOut.textContent = state.thick + "%";
+    if (el.thickOut) {
+      const show = state.sel.length === 1 ? thickOf(state.sel[0]) : state.thick;
+      el.thickOut.textContent = show + "%";
+      if (el.thick) el.thick.value = String(show);
+    }
   }
 
   function renderStrips() {
@@ -211,6 +258,8 @@ const M8Mask = (() => {
       const strip = document.createElement("div");
       strip.className = "mask-strip";
       strip.dataset.index = String(i);
+      if (state.sel.indexOf(i) >= 0) strip.classList.add("is-sel");
+      strip.setAttribute("aria-selected", state.sel.indexOf(i) >= 0 ? "true" : "false");
       strip.setAttribute("role", "slider");
       strip.setAttribute("tabindex", "0");
       strip.setAttribute("aria-label", T("maskBandAria", "第 {n} 条遮罩", { n: i + 1 }));
@@ -219,20 +268,20 @@ const M8Mask = (() => {
       strip.setAttribute("aria-valuenow", String(Math.round(c)));
 
       if (state.dir === "h") {
-        strip.style.top = (c - state.thick / 2) + "%";
-        strip.style.height = state.thick + "%";
+        strip.style.top = (c - thickOf(i) / 2) + "%";
+        strip.style.height = thickOf(i) + "%";
         strip.style.left = "0";
         strip.style.right = "0";
       } else {
-        strip.style.left = (c - state.thick / 2) + "%";
-        strip.style.width = state.thick + "%";
+        strip.style.left = (c - thickOf(i) / 2) + "%";
+        strip.style.width = thickOf(i) + "%";
         strip.style.top = "0";
         strip.style.bottom = "0";
       }
 
       const stripW = rect.width;
       const stripH = rect.height;
-      const thickPx = state.dir === "h" ? stripH * state.thick / 100 : stripW * state.thick / 100;
+      const thickPx = state.dir === "h" ? stripH * thickOf(i) / 100 : stripW * thickOf(i) / 100;
       const lenPx = state.dir === "h" ? stripW : stripH;
       /* 竖遮时文字要整体转 90 度，所以可用的「宽」是条的长边 */
       const availW = state.dir === "h" ? stripW : stripH;
@@ -268,7 +317,15 @@ const M8Mask = (() => {
       }
       strip.appendChild(label);
 
-      strip.addEventListener("pointerdown", function (ev) { startDrag(i, ev); });
+      strip.addEventListener("pointerdown", function (ev) {
+        /* 修饰键 = 加选，静默处理，不进入拖动；普通按下 = 单选并开始拖。
+           先选再拖，才不会出现「拖了别的那条，选中的还是老的一条」。 */
+        const additive = !!(ev.ctrlKey || ev.metaKey || ev.shiftKey);
+        toggleSel(i, additive);
+        renderStrips();
+        if (!additive) startDrag(i, ev);
+        else if (ev.preventDefault) ev.preventDefault();
+      });
       strip.addEventListener("keydown", function (ev) { onKey(i, ev); });
       frag.appendChild(strip);
     });
@@ -285,7 +342,7 @@ const M8Mask = (() => {
       ? T("maskPixelTall", "{n} 像素高", { n: Math.round(r.h) })
       : T("maskPixelWide", "{n} 像素宽", { n: Math.round(r.w) });
     let text = T("maskInfo", "{n} 条 · 每条 {one} · 合计盖住约 {pct}%",
-      { n: state.count, one: one, pct: Math.round(state.count * state.thick) });
+      { n: state.count, one: one, pct: Math.round(sumThick()) });
     /* 字号已经缩到下限还是排不下时说清楚，别让用户以为是自己没看见 */
     if (state.tight) text += T("maskTightNote", " · 文字偏长，字号已到最小，加厚遮罩会更清楚");
     el.info.textContent = text;
@@ -307,7 +364,7 @@ const M8Mask = (() => {
     const raw = state.dir === "h" ? ev.clientY - rect.top : ev.clientX - rect.left;
     /* 只夹边界：条的中心要保证整条都还在图里。
        条之间**不**互相挡 —— 想连成一片就拖到一起，那是允许的 */
-    const half = state.thick / 2;
+    const half = thickOf(state.drag) / 2;
     const pos = clamp((raw / size) * 100, half, 100 - half);
 
     state.centers[state.drag] = pos;
@@ -332,7 +389,7 @@ const M8Mask = (() => {
     else if (ev.key === "ArrowDown" || ev.key === "ArrowRight") pos = state.centers[i] + step;
     if (pos === null) return;
     ev.preventDefault();
-    const half = state.thick / 2;
+    const half = thickOf(i) / 2;
     state.centers[i] = clamp(pos, half, 100 - half);
     renderStrips();
     renderInfo();
@@ -550,6 +607,9 @@ const M8Mask = (() => {
   return {
     init: init,
     state: state,
+    thickOf: thickOf,
+    sumThick: sumThick,
+    toggleSel: toggleSel,
     setCount: setCount,
     setDir: setDir,
     setThick: setThick,

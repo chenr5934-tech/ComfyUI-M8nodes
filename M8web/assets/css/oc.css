@@ -227,3 +227,57 @@
   .oc-photo { flex: 0 0 auto; width: 100%; max-width: 240px; }
   .oc-head { align-items: flex-start; }
 }
+
+/* ---- 检索框（2026-12）----
+   与提示词工坊同构，单独写一份是因为两页各引各的 css，
+   不让 oc 页去依赖 prompts.css。 */
+.oc-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-item);
+  background: var(--panel-bg);
+  transition: border-color 0.18s var(--ease);
+}
+.oc-search:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+}
+.oc-search-ico {
+  flex: none;
+  font-size: 14px;
+  color: var(--text-3);
+  line-height: 1;
+}
+.oc-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 38px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text-1);
+  font: inherit;
+  font-size: 13px;
+}
+.oc-search-input::placeholder { color: var(--text-3); }
+.oc-search-input::-webkit-search-cancel-button { display: none; }
+.oc-search-clear {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text-3) 22%, transparent);
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+.oc-search-clear:hover { color: var(--text-1); }
+.oc-search-clear.is-hidden { display: none; }

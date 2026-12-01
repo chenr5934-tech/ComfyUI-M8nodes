@@ -942,3 +942,11 @@
 
 #paintColors + .side-actions,
 #textTools .side-actions { margin-top: 10px; }
+
+/* 被选中的遮条：描边 + 淡填充，和贴纸的 .on 用同一套强调色。
+   多选时看的就是这一圈，不加它根本分不清滑块会作用在谁身上。 */
+.mask-strip.is-sel {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  box-shadow: inset 0 0 0 999px color-mix(in srgb, var(--accent) 12%, transparent);
+}

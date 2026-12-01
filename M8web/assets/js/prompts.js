@@ -63,6 +63,7 @@ const M8Prompts = (() => {
   const FILTER_NONE = 0;
 
   const state = {
+    query: "",
     cards: [],
     groups: [],
     filter: FILTER_ALL,
@@ -314,10 +315,30 @@ const M8Prompts = (() => {
     el.groups.appendChild(add);
   }
 
+  // 一个词能不能在这条卡上找到：名称、提示词正文、备注三处都算。
+  // 多个词之间是 AND —— 「红发 校服」要两样都在才留下，不是任意一个命中。
+  // 空串直接放行：搜索框清空时必须回到全量，不能变成「筛掉所有」。
+  function matchQuery(rec, query) {
+    const words = String(query || "").toLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length) return true;
+    const hay = [rec.name, rec.text, rec.note]
+      .map(function (v) { return String(v || "").toLowerCase(); })
+      .join("\n");
+    return words.every(function (w) { return hay.indexOf(w) !== -1; });
+  }
+
+  // 分类过滤之后再叠一层检索：两个条件是「并且」，不是「或者」——
+  // 停在某个分类里搜，期望的是「这个分类里匹配的」，不是「分类里的全部加别处匹配的」。
+  function searchCards(cards, filter, query) {
+    return filterCards(cards, filter).filter(function (c) {
+      return matchQuery(c, query);
+    });
+  }
+
   function renderCards() {
     if (!el.list) return;
     el.list.innerHTML = "";
-    const list = filterCards(state.cards, state.filter);
+    const list = searchCards(state.cards, state.filter, state.query);
 
     if (!list.length) {
       if (el.empty) el.empty.classList.remove("is-hidden");
@@ -848,6 +869,8 @@ const M8Prompts = (() => {
       add: byId("pgAddCard"),
       groups: byId("pgGroups"),
       list: byId("pgList"),
+    search: byId("pgSearch"),
+    searchClear: byId("pgSearchClear"),
       empty: byId("pgEmpty"),
       status: byId("pgStatus"),
       delModal: byId("pgDelModal"),
@@ -866,6 +889,30 @@ const M8Prompts = (() => {
       nameX: byId("pgNameX"),
     };
     if (!el.list) return;
+    /* 检索：input 即时过滤，Esc 或点 × 清空。不做防抖 ——
+       本地数组过滤，几百条也是毫秒级，加延时反而让人觉得打字没反应 */
+    function clearQuery() {
+      if (el.search) el.search.value = "";
+      state.query = "";
+      renderCards();
+      if (el.searchClear) el.searchClear.classList.add("is-hidden");
+      if (el.search) el.search.focus();
+    }
+    if (el.search) {
+      el.search.addEventListener("input", function () {
+        state.query = String(el.search.value || "");
+        renderCards();
+        if (el.searchClear) el.searchClear.classList.toggle("is-hidden", !state.query);
+      });
+      el.search.addEventListener("keydown", function (ev) {
+        if (ev.key === "Escape") clearQuery();
+      });
+    }
+    if (el.searchClear) {
+      el.searchClear.classList.add("is-hidden");
+      el.searchClear.addEventListener("click", clearQuery);
+    }
+
 
     /* 先同步渲染一次空列，再等 IndexedDB —— 它慢或者卡住时页面不至于一直白着 */
     render();
@@ -926,6 +973,8 @@ const M8Prompts = (() => {
     groupOf: groupOf,
     countIn: countIn,
     filterCards: filterCards,
+    matchQuery: matchQuery,
+    searchCards: searchCards,
     groupNameOf: groupNameOf,
     uniqueName: uniqueName,
     readImage: readImage,

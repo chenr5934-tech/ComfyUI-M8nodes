@@ -459,7 +459,7 @@ const M8Sticker = (() => {
     state.seq += 1;
     const nw = image.naturalWidth || image.width || 1;
     const nh = image.naturalHeight || image.height || 1;
-    state.stickers.push({
+    state.stickers.push({ rot: 0,
       id: state.seq,
       image: image,
       url: url,
@@ -501,6 +501,17 @@ const M8Sticker = (() => {
     renderInspector();
     if (el.scaleOut) el.scaleOut.textContent = Math.round(s.scale) + "%";
     if (el.scale) el.scale.value = String(Math.round(s.scale));
+    if (el.rot) el.rot.value = String(Math.round(s.rot || 0));
+    if (el.rotOut) el.rotOut.textContent = Math.round(s.rot || 0) + "°";
+  }
+
+  function setRot(v) {
+    const s = state.stickers[state.selected];
+    if (!s) return;
+    /* 归一化到 0–359：存进去的值永远是一个干净角度，读的时候不用到处取模 */
+    s.rot = ((Math.round(v) % 360) + 360) % 360;
+    renderLayer();
+    renderInspector();
   }
 
   /* ------------------------------------------------------------ 渲染 */
@@ -527,6 +538,8 @@ const M8Sticker = (() => {
       node.style.top = s.y + "%";
       /* 宽度用百分比：跟着底图的显示尺寸走，缩放窗口不会跑偏 */
       node.style.width = s.scale + "%";
+      /* 旋转走独立的 rotate 属性，不碰 transform —— 贴纸的定位还靠别处的 transform，混在一起会互相覆盖 */
+      node.style.rotate = (s.rot || 0) + "deg";
       node.draggable = false;
       node.addEventListener("pointerdown", function (ev) { startDrag(i, ev); });
       node.addEventListener("wheel", function (ev) { onWheel(i, ev); }, { passive: false });
@@ -544,6 +557,8 @@ const M8Sticker = (() => {
     if (!has) return;
     if (el.scaleOut) el.scaleOut.textContent = Math.round(s.scale) + "%";
     if (el.scale) el.scale.value = String(Math.round(s.scale));
+    if (el.rot) el.rot.value = String(Math.round(s.rot || 0));
+    if (el.rotOut) el.rotOut.textContent = Math.round(s.rot || 0) + "°";
   }
 
   /* ------------------------------------------------------------ 拖与缩放 */
@@ -582,6 +597,14 @@ const M8Sticker = (() => {
     const s = state.stickers[i];
     if (!s) return;
     state.selected = i;
+    /* 按住 Shift 滚轮转角度：缩放和旋转共用同一个手势入口，用修饰键分开，
+       界面上不再多一个容易误触的手柄 */
+    if (ev && ev.shiftKey) {
+      s.rot = (((s.rot || 0) + (ev.deltaY > 0 ? 5 : -5)) % 360 + 360) % 360;
+      renderLayer();
+      renderInspector();
+      return;
+    }
     const step = ev && ev.deltaY < 0 ? 1.08 : 1 / 1.08;
     s.scale = clamp(s.scale * step, MIN_SCALE, MAX_SCALE);
     renderLayer();
@@ -611,7 +634,18 @@ const M8Sticker = (() => {
     state.stickers.forEach(function (s) {
       const w = (W * s.scale) / 100;
       const h = w * s.ratio;
-      ctx.drawImage(s.image, (s.x / 100) * W - w / 2, (s.y / 100) * H - h / 2, w, h);
+      /* 绕贴纸自己的中心转：先平移到落点，再旋转，最后以中心为原点画 ——
+         这样角度变了，贴纸不会绕着画布左上角甩出去 */
+      const rad = ((s.rot || 0) * Math.PI) / 180;
+      if (rad) {
+        ctx.save();
+        ctx.translate((s.x / 100) * W, (s.y / 100) * H);
+        ctx.rotate(rad);
+        ctx.drawImage(s.image, -w / 2, -h / 2, w, h);
+        ctx.restore();
+      } else {
+        ctx.drawImage(s.image, (s.x / 100) * W - w / 2, (s.y / 100) * H - h / 2, w, h);
+      }
     });
     return cv;
   }
@@ -865,6 +899,7 @@ const M8Sticker = (() => {
     setScale: setScale,
     generate: generate,
     _setImage: function (img, url) { useImage({ img: img, url: url || "" }); },
+    setRot: setRot,
     _setSelected: function (i) { state.selected = i; render(); },
     _drawTo: drawTo,
     _draft: draft,
