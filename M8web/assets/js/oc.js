@@ -48,11 +48,16 @@ const M8OC = (() => {
   /* 例图最长边压到这个尺寸：原图动辄几 MB，存几十个就把配额吃光了 */
   const MAX_SIDE = 1024;
 
+  /* 一页 12 张：4 列 × 3 行。列数交给 CSS，张数只认这个常量。 */
+  const PAGE_SIZE = 12;
+
   const state = {
     query: "",
     list: [],     // [{ id, name, prompt, image, at, updatedAt }]
     dirty: {},    // id -> true，只活在内存里，不写库
     ready: false,
+    /* 0 起的页码。检索词一变就回第一页 —— 否则会停在一个空页上 */
+    page: 0,
   };
 
   let el = {};
@@ -186,15 +191,51 @@ const M8OC = (() => {
   function render() {
     if (!el.list) return;
     el.list.innerHTML = "";
+    /* 检索原先只写 state.query、没进渲染；分页要作用在可见集上，这里一并接上 */
+    const list = visibleList(state.list, state.query);
+    const pages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+    /* 删条或换检索词之后总数会变少，页码可能越界 —— 切之前先夹回来 */
+    if (state.page > pages - 1) state.page = pages - 1;
+    if (state.page < 0) state.page = 0;
+    const start = state.page * PAGE_SIZE;
+    const slice = list.slice(start, start + PAGE_SIZE);
+
     const frag = document.createDocumentFragment();
-    state.list.forEach(function (rec, i) { frag.appendChild(buildRow(rec, i)); });
+    /* 序号传全局位次，不传页内序号 —— alt 里那句「OC n」才不会每页都从 1 重来 */
+    slice.forEach(function (rec, i) { frag.appendChild(buildRow(rec, start + i)); });
     el.list.appendChild(frag);
 
-    if (el.empty) el.empty.classList.toggle("is-hidden", state.list.length > 0);
+    if (el.empty) el.empty.classList.toggle("is-hidden", list.length > 0);
     if (el.count) {
-      el.count.textContent = state.list.length
-        ? T("ocCount", "{n} 个 OC", { n: state.list.length, plural: state.list.length === 1 ? "" : "s" })
+      el.count.textContent = list.length
+        ? T("ocCount", "{n} 个 OC", { n: list.length, plural: list.length === 1 ? "" : "s" })
         : T("ocEmptyTitle", "还没有 OC");
+    }
+    renderPager(list.length, pages);
+  }
+
+  /* 只有一页时不画分页条 —— 一条「第 1 / 1 页」摆在那里只是噪音 */
+  function renderPager(total, pages) {
+    if (!el.pager) return;
+    const show = total > PAGE_SIZE;
+    el.pager.classList.toggle("is-hidden", !show);
+    if (!show) return;
+    if (el.pageLabel) {
+      el.pageLabel.textContent = T("pagerLabel", "第 {page} / {pages} 页", {
+        page: state.page + 1,
+        pages: pages,
+      });
+    }
+    if (el.prev) el.prev.disabled = state.page <= 0;
+    if (el.next) el.next.disabled = state.page >= pages - 1;
+  }
+
+  function goPage(delta) {
+    state.page += delta;
+    /* 越界的部分由 render 夹 */
+    render();
+    if (el.list && el.list.scrollIntoView) {
+      el.list.scrollIntoView({ block: "start", behavior: "smooth" });
     }
   }
 
@@ -414,10 +455,26 @@ const M8OC = (() => {
     photo.appendChild(tools);
   }
 
-  function add() {
+  /* 新建不再当场插一条空记录：先填名字和特征词，确认后才落库，
+     位置就是自然顺序的最后一格。 */
+  function openNewOC() {
+    if (!el.newPanel) return;
+    if (el.newName) el.newName.value = "";
+    if (el.newPrompt) el.newPrompt.value = "";
+    el.newPanel.classList.remove("is-hidden");
+    if (el.newName && el.newName.focus) el.newName.focus();
+  }
+
+  function closeNewOCPanel() {
+    if (!el.newPanel) return;
+    el.newPanel.classList.add("is-hidden");
+  }
+
+  /* 落库 + 追加到末尾。add() 和「新建面板」都走这里，省得两条路各写一遍 */
+  function createOC(name, prompt) {
     const rec = {
-      name: "",
-      prompt: "",
+      name: name,
+      prompt: prompt,
       image: "",
       at: Date.now(),
       updatedAt: Date.now(),
@@ -425,9 +482,50 @@ const M8OC = (() => {
     return saveRec(rec).then(function (id) {
       rec.id = typeof id === "number" ? id : (state.list.length ? Math.max.apply(null, state.list.map(function (r) { return r.id; })) + 1 : 1);
       state.list.push(rec);
+      return rec;
+    });
+  }
+
+  /* 程序化新增一条空记录：老入口，脚本化造数据和回归测试都靠它 */
+  function add() {
+    return createOC("", "").then(function (rec) {
       render();
       setStatus(T("ocAdded", "加了一条，左边传例图、右边写特征词。"));
       return rec;
+    });
+  }
+
+  function openNewOC() {
+    if (!el.newPanel) return;
+    if (el.newName) el.newName.value = "";
+    if (el.newPrompt) el.newPrompt.value = "";
+    el.newPanel.classList.remove("is-hidden");
+    if (el.newName && el.newName.focus) el.newName.focus();
+  }
+
+  function closeNewOCPanel() {
+    if (!el.newPanel) return;
+    el.newPanel.classList.add("is-hidden");
+  }
+
+  function submitNewOC() {
+    const name = el.newName ? String(el.newName.value).trim() : "";
+    if (!name) {
+      setStatus(T("ocNeedName", "先给它起个名字。"), true);
+      if (el.newName && el.newName.focus) el.newName.focus();
+      return;
+    }
+    const prompt = el.newPrompt ? String(el.newPrompt.value).trim() : "";
+    createOC(name, prompt).then(function () {
+      /* 跳到最后一页，不然「加进去了」在眼皮底下看不见 */
+      const list = visibleList(state.list, state.query);
+      state.page = Math.max(0, Math.ceil(list.length / PAGE_SIZE) - 1);
+      render();
+      closeNewOCPanel();
+      setStatus(T("ocAddedOne", "加进去了：{name}", { name: name }));
+      if (el.list && el.list.scrollIntoView) {
+        el.list.scrollIntoView({ block: "start", behavior: "smooth" });
+      }
     });
   }
 
@@ -574,6 +672,16 @@ const M8OC = (() => {
       status: byId("ocStatus"),
       backupOut: byId("ocBackupOut"),
       backupIn: byId("ocBackupIn"),
+      pager: byId("ocPager"),
+      pageLabel: byId("ocPageLabel"),
+      prev: byId("ocPrev"),
+      next: byId("ocNext"),
+      newPanel: byId("ocNewPanel"),
+      newName: byId("ocNewName"),
+      newPrompt: byId("ocNewPrompt"),
+      newOk: byId("ocNewOk"),
+      newCancel: byId("ocNewCancel"),
+      newX: byId("ocNewX"),
       delModal: byId("ocDelModal"),
       delText: byId("ocDelText"),
       delX: byId("ocDelX"),
@@ -586,6 +694,8 @@ const M8OC = (() => {
     function clearQuery() {
       if (el.search) el.search.value = "";
       state.query = "";
+      /* 换检索词就回第一页：否则搜完可能停在一个空页上 */
+      state.page = 0;
       render();
       if (el.searchClear) el.searchClear.classList.add("is-hidden");
       if (el.search) el.search.focus();
@@ -593,6 +703,7 @@ const M8OC = (() => {
     if (el.search) {
       el.search.addEventListener("input", function () {
         state.query = String(el.search.value || "");
+        state.page = 0;
         render();
         if (el.searchClear) el.searchClear.classList.toggle("is-hidden", !state.query);
       });
@@ -606,7 +717,22 @@ const M8OC = (() => {
     }
 
 
-    el.addBtn.addEventListener("click", function () { add(); });
+    if (el.addBtn) el.addBtn.addEventListener("click", openNewOC);
+    if (el.prev) el.prev.addEventListener("click", function () { goPage(-1); });
+    if (el.next) el.next.addEventListener("click", function () { goPage(1); });
+    if (el.newOk) el.newOk.addEventListener("click", submitNewOC);
+    if (el.newCancel) el.newCancel.addEventListener("click", closeNewOCPanel);
+    if (el.newX) el.newX.addEventListener("click", closeNewOCPanel);
+    if (el.newPanel) {
+      el.newPanel.addEventListener("keydown", function (ev) {
+        if (ev.key === "Escape") { closeNewOCPanel(); return; }
+        /* 名字那栏按回车等于点「加进去」，填表时少挪一次鼠标 */
+        if (ev.key === "Enter" && ev.target === el.newName) {
+          ev.preventDefault();
+          submitNewOC();
+        }
+      });
+    }
     if (el.backupOut) el.backupOut.addEventListener("click", backupOut);
     if (el.backupIn) el.backupIn.addEventListener("click", backupIn);
 

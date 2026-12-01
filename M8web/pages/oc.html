@@ -51,6 +51,12 @@
           </div>
           <div class="oc-list" id="ocList"></div>
 
+          <div class="oc-pager is-hidden" id="ocPager">
+            <button class="ghost-btn" id="ocPrev" type="button" data-i18n="pagerPrev">上一页</button>
+            <span class="oc-pager-label" id="ocPageLabel"></span>
+            <button class="ghost-btn" id="ocNext" type="button" data-i18n="pagerNext">下一页</button>
+          </div>
+
           <div class="blank is-hidden" id="ocEmpty">
             <span class="blank-ico" aria-hidden="true">🎭</span>
             <h2 data-i18n="ocEmptyTitle">还没有 OC</h2>
@@ -58,6 +64,28 @@
           </div>
 
           <p class="status" id="ocStatus" role="status"></p>
+
+          <!-- 新建 OC：非模态浮层。没有遮罩、不锁滚动 —— 填表的时候页面照样能翻 -->
+          <aside class="oc-newpanel is-hidden" id="ocNewPanel" aria-label="新建一个 OC">
+            <div class="oc-newpanel-head">
+              <h2 data-i18n="ocNewTitle">新建一个 OC</h2>
+              <button class="ghost-btn" id="ocNewX" type="button" aria-label="关闭" data-i18n-attr="aria-label:closeLabel">×</button>
+            </div>
+            <label>
+              <span data-i18n="ocNewNameLabel">名字</span>
+              <input class="oc-input" id="ocNewName" type="text" maxlength="60" autocomplete="off"
+                data-i18n-attr="placeholder:ocNewNamePlaceholder" placeholder="比如：霜见">
+            </label>
+            <label>
+              <span data-i18n="ocNewPromptLabel">特征词</span>
+              <textarea class="oc-input" id="ocNewPrompt" rows="4" spellcheck="false"
+                data-i18n-attr="placeholder:ocNewPromptPlaceholder" placeholder="silver hair, red eyes, ..."></textarea>
+            </label>
+            <div class="oc-newpanel-foot">
+              <button class="ghost-btn" id="ocNewCancel" type="button" data-i18n="cancel">取消</button>
+              <button class="gen-btn" id="ocNewOk" type="button" data-i18n="ocNewOk">加进去</button>
+            </div>
+          </aside>
         </section>
       </div>
     </div>

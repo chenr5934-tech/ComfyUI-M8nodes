@@ -507,9 +507,22 @@
 
 /* M8-FIX2: 密排 + 画布封顶 */
 .pg { width: min(1720px, calc(100% - 24px)); }
-.pg-list { columns: 4 220px; column-gap: 8px; }
+
+/* 2026-12 分页化：columns 是按列纵向填充的，眼睛读到的是「第 1 列从上往下」，
+   跟「横向 1 2 3 4、换行 5 6 7 8」的自然顺序对不上，也没法精确切页。
+   grid 按行流排，顺序天然一致，一页 12 张就是 4 列 × 3 行。
+   columns: auto 负责把上方那几条 columns 声明抵掉。 */
+.pg-list {
+  display: grid;
+  columns: auto;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  column-gap: 8px;
+  row-gap: 8px;
+  align-items: start;
+}
 .pg-list .pg-row {
-  margin: 0 0 8px;
+  /* grid 容器里 margin-bottom 会变成额外行距，行距统一交给 row-gap */
+  margin: 0;
   padding: 8px;
   gap: 6px;
   border-radius: 12px;
@@ -530,6 +543,56 @@
 .pg-list .pg-tools { gap: 4px; }
 .pg-list .pg-tools button { padding: 3px 8px; font-size: 11.5px; }
 .pg-search { margin-bottom: 10px; }
-@media (max-width: 1280px) { .pg-list { columns: 3 210px; } }
-@media (max-width: 900px)  { .pg-list { columns: 2 200px; } }
-@media (max-width: 620px)  { .pg-list { columns: 1; } }
+/* 窄屏只改列数，一页仍是 12 张 —— 行数变多，不换页大小 */
+@media (max-width: 1280px) { .pg-list { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 900px)  { .pg-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 620px)  { .pg-list { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---- 分页条（2026-12）----
+   只有一页时不显示：一条「1 / 1」摆在那里只是噪音。 */
+.pg-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 16px 0 6px;
+}
+.pg-pager.is-hidden { display: none; }
+.pg-pager-label {
+  min-width: 96px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-sub);
+}
+.pg-pager button[disabled] { opacity: 0.4; pointer-events: none; }
+
+/* ---- 新建面板（非模态，2026-12）----
+   不用遮罩、不锁滚动：填表的时候页面照样能翻、能点别的卡。
+   固定在右上，滚动时跟着视口走。 */
+.pg-newpanel {
+  position: fixed;
+  right: 20px;
+  top: 92px;
+  z-index: 60;
+  width: min(400px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  background: var(--panel-bg);
+  box-shadow: 0 18px 48px var(--soft-shadow);
+}
+.pg-newpanel.is-hidden { display: none; }
+.pg-newpanel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.pg-newpanel-head h2 { margin: 0; font-size: 14px; }
+.pg-newpanel label { display: block; font-size: 12px; color: var(--text-sub); }
+.pg-newpanel .pg-input { margin-top: 4px; }
+.pg-newpanel textarea.pg-input { min-height: 92px; resize: vertical; }
+.pg-newpanel-foot { display: flex; justify-content: flex-end; gap: 8px; }

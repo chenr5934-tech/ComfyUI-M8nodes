@@ -62,6 +62,9 @@ const M8Prompts = (() => {
   const FILTER_ALL = null;
   const FILTER_NONE = 0;
 
+  /* 一页 12 张：4 列 × 3 行。列数交给 CSS，张数只认这个常量。 */
+  const PAGE_SIZE = 12;
+
   const state = {
     query: "",
     cards: [],
@@ -69,6 +72,8 @@ const M8Prompts = (() => {
     filter: FILTER_ALL,
     dirty: {},
     ready: false,
+    /* 0 起的页码。筛选或搜索一变就回第一页 —— 否则会停在一个空页上 */
+    page: 0,
   };
 
   let el = {};
@@ -267,6 +272,8 @@ const M8Prompts = (() => {
     b.appendChild(num);
     b.addEventListener("click", function () {
       state.filter = value;
+      /* 换了筛选范围就回第一页，不然可能停在一个已经不存在的页上 */
+      state.page = 0;
       render();
     });
     box.appendChild(b);
@@ -339,13 +346,45 @@ const M8Prompts = (() => {
     if (!el.list) return;
     el.list.innerHTML = "";
     const list = searchCards(state.cards, state.filter, state.query);
+    const pages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+    /* 删卡或换筛选之后总数会变少，页码可能已经越界 —— 切之前先夹回来 */
+    if (state.page > pages - 1) state.page = pages - 1;
+    if (state.page < 0) state.page = 0;
+    const start = state.page * PAGE_SIZE;
+    const slice = list.slice(start, start + PAGE_SIZE);
 
     if (!list.length) {
       if (el.empty) el.empty.classList.remove("is-hidden");
     } else if (el.empty) {
       el.empty.classList.add("is-hidden");
     }
-    list.forEach(function (rec) { el.list.appendChild(buildCard(rec)); });
+    slice.forEach(function (rec) { el.list.appendChild(buildCard(rec)); });
+    renderPager(list.length, pages);
+  }
+
+  /* 只有一页时不画分页条 —— 一条「第 1 / 1 页」摆在那里只是噪音 */
+  function renderPager(total, pages) {
+    if (!el.pager) return;
+    const show = total > PAGE_SIZE;
+    el.pager.classList.toggle("is-hidden", !show);
+    if (!show) return;
+    if (el.pageLabel) {
+      el.pageLabel.textContent = T("pagerLabel", "第 {page} / {pages} 页", {
+        page: state.page + 1,
+        pages: pages,
+      });
+    }
+    if (el.prev) el.prev.disabled = state.page <= 0;
+    if (el.next) el.next.disabled = state.page >= pages - 1;
+  }
+
+  function goPage(delta) {
+    state.page += delta;
+    /* 越界的部分由 renderCards 夹；这里不用再算一遍 */
+    renderCards();
+    if (el.list && el.list.scrollIntoView) {
+      el.list.scrollIntoView({ block: "start", behavior: "smooth" });
+    }
   }
 
   /* 左：例图。换图和去掉之后要能只重建这一块，所以单独拎出来。 */
@@ -597,14 +636,55 @@ const M8Prompts = (() => {
       .catch(function () { setStatus(T("copyFailed", "复制没成功，手动选一下吧。"), true); });
   }
 
-  function newCard() {
+  /* 「新建」不再当场往列表里塞一张空卡：那样得先在末尾找到它、再滚过去填。
+     改成先填表 —— 非模态浮层，页面照样能点，确认之后才落库，
+     位置就是自然顺序的最后一格。 */
+  function openNewCard() {
+    if (!el.newPanel) return;
+    fillGroupOptions();
+    if (el.newName) el.newName.value = "";
+    if (el.newText) el.newText.value = "";
+    if (el.newNote) el.newNote.value = "";
+    el.newPanel.classList.remove("is-hidden");
+    if (el.newName && el.newName.focus) el.newName.focus();
+  }
+
+  function closeNewPanel() {
+    if (!el.newPanel) return;
+    el.newPanel.classList.add("is-hidden");
+  }
+
+  /* 分类下拉每次打开重建一遍 —— 中途新建或删掉分类之后不会指向不存在的 id */
+  function fillGroupOptions() {
+    if (!el.newGroup) return;
+    el.newGroup.innerHTML = "";
+    const none = document.createElement("option");
+    none.value = "0";
+    none.textContent = T("pgFilterNone", "未分类");
+    el.newGroup.appendChild(none);
+    state.groups.forEach(function (g) {
+      const o = document.createElement("option");
+      o.value = String(g.id);
+      o.textContent = g.name || T("newCategory", "新分类");
+      el.newGroup.appendChild(o);
+    });
+    /* 正在筛某个分类时，新建默认落到那个分类里，省一步 */
+    el.newGroup.value = String(typeof state.filter === "number" ? state.filter : 0);
+  }
+
+  function submitNewCard() {
+    const name = el.newName ? String(el.newName.value).trim() : "";
+    if (!name) {
+      setStatus(T("pgNeedName", "先给它起个名字。"), true);
+      if (el.newName && el.newName.focus) el.newName.focus();
+      return;
+    }
     const rec = {
-      name: "",
-      text: "",
-      note: "",
+      name: name,
+      text: el.newText ? String(el.newText.value).trim() : "",
+      note: el.newNote ? String(el.newNote.value).trim() : "",
       image: "",
-      /* 正在筛某个分类时，新建的直接归到那个分类里，省一步 */
-      groupId: typeof state.filter === "number" ? state.filter : 0,
+      groupId: el.newGroup ? Number(el.newGroup.value) || 0 : 0,
       at: now(),
       updatedAt: now(),
     };
@@ -616,8 +696,15 @@ const M8Prompts = (() => {
       }
       rec.id = key;
       state.cards.push(rec);
+      /* 跳到最后一页，不然「加进去了」在眼皮底下看不见 */
+      const list = searchCards(state.cards, state.filter, state.query);
+      state.page = Math.max(0, Math.ceil(list.length / PAGE_SIZE) - 1);
       render();
-      setStatus(T("pgNewCard", "新建了一张，写完记得点保存。"));
+      closeNewPanel();
+      setStatus(T("pgCardAdded", "加进去了：{name}", { name: name }));
+      if (el.list && el.list.scrollIntoView) {
+        el.list.scrollIntoView({ block: "start", behavior: "smooth" });
+      }
     });
   }
 
@@ -827,6 +914,7 @@ const M8Prompts = (() => {
             state.cards = list;
             state.groups = made.groups;
             state.filter = FILTER_ALL;
+            state.page = 0;
             state.dirty = {};
             render();
             setStatus(T("pgReplaced", "替换完成：现在有 {cards} 张卡、{groups} 个分类。",
@@ -869,10 +957,22 @@ const M8Prompts = (() => {
       add: byId("pgAddCard"),
       groups: byId("pgGroups"),
       list: byId("pgList"),
-    search: byId("pgSearch"),
-    searchClear: byId("pgSearchClear"),
+      search: byId("pgSearch"),
+      searchClear: byId("pgSearchClear"),
       empty: byId("pgEmpty"),
       status: byId("pgStatus"),
+      pager: byId("pgPager"),
+      pageLabel: byId("pgPageLabel"),
+      prev: byId("pgPrev"),
+      next: byId("pgNext"),
+      newPanel: byId("pgNewPanel"),
+      newName: byId("pgNewName"),
+      newText: byId("pgNewText"),
+      newNote: byId("pgNewNote"),
+      newGroup: byId("pgNewGroup"),
+      newOk: byId("pgNewOk"),
+      newCancel: byId("pgNewCancel"),
+      newX: byId("pgNewX"),
       delModal: byId("pgDelModal"),
       delTitle: byId("pgDelTitle"),
       delText: byId("pgDelText"),
@@ -894,6 +994,8 @@ const M8Prompts = (() => {
     function clearQuery() {
       if (el.search) el.search.value = "";
       state.query = "";
+      /* 换检索词就回第一页：否则搜完可能停在一个空页上 */
+      state.page = 0;
       renderCards();
       if (el.searchClear) el.searchClear.classList.add("is-hidden");
       if (el.search) el.search.focus();
@@ -901,6 +1003,7 @@ const M8Prompts = (() => {
     if (el.search) {
       el.search.addEventListener("input", function () {
         state.query = String(el.search.value || "");
+        state.page = 0;
         renderCards();
         if (el.searchClear) el.searchClear.classList.toggle("is-hidden", !state.query);
       });
@@ -917,7 +1020,22 @@ const M8Prompts = (() => {
     /* 先同步渲染一次空列，再等 IndexedDB —— 它慢或者卡住时页面不至于一直白着 */
     render();
 
-    if (el.add) el.add.addEventListener("click", newCard);
+    if (el.add) el.add.addEventListener("click", openNewCard);
+    if (el.prev) el.prev.addEventListener("click", function () { goPage(-1); });
+    if (el.next) el.next.addEventListener("click", function () { goPage(1); });
+    if (el.newOk) el.newOk.addEventListener("click", submitNewCard);
+    if (el.newCancel) el.newCancel.addEventListener("click", closeNewPanel);
+    if (el.newX) el.newX.addEventListener("click", closeNewPanel);
+    if (el.newPanel) {
+      el.newPanel.addEventListener("keydown", function (ev) {
+        if (ev.key === "Escape") { closeNewPanel(); return; }
+        /* 名字那栏按回车等于点「加进去」，填表时少挪一次鼠标 */
+        if (ev.key === "Enter" && ev.target === el.newName) {
+          ev.preventDefault();
+          submitNewCard();
+        }
+      });
+    }
     if (el.backupOut) el.backupOut.addEventListener("click", backupOut);
     if (el.backupIn) el.backupIn.addEventListener("click", backupIn);
     if (el.delOk) el.delOk.addEventListener("click", confirmDelete);

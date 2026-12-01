@@ -53,6 +53,12 @@
 
           <div class="pg-list" id="pgList"></div>
 
+          <div class="pg-pager is-hidden" id="pgPager">
+            <button class="ghost-btn" id="pgPrev" type="button" data-i18n="pagerPrev">上一页</button>
+            <span class="pg-pager-label" id="pgPageLabel"></span>
+            <button class="ghost-btn" id="pgNext" type="button" data-i18n="pagerNext">下一页</button>
+          </div>
+
           <div class="blank is-hidden" id="pgEmpty">
             <span class="blank-ico" aria-hidden="true">🗂</span>
             <h2 data-i18n="pgEmptyTitle">还没有卡片</h2>
@@ -60,6 +66,37 @@
           </div>
 
           <p class="status" id="pgStatus" role="status"></p>
+
+          <!-- 新建卡：非模态浮层。没有遮罩、不锁滚动 —— 填表的时候页面照样能翻、能点别的卡 -->
+          <aside class="pg-newpanel is-hidden" id="pgNewPanel" aria-label="新建一张卡">
+            <div class="pg-newpanel-head">
+              <h2 data-i18n="pgNewTitle">新建一张卡</h2>
+              <button class="ghost-btn" id="pgNewX" type="button" aria-label="关闭" data-i18n-attr="aria-label:closeLabel">×</button>
+            </div>
+            <label>
+              <span data-i18n="pgNewNameLabel">名称</span>
+              <input class="pg-input" id="pgNewName" type="text" maxlength="60" autocomplete="off"
+                data-i18n-attr="placeholder:pgNewNamePlaceholder" placeholder="比如：仰拍构图">
+            </label>
+            <label>
+              <span data-i18n="pgNewTextLabel">提示词</span>
+              <textarea class="pg-input" id="pgNewText" rows="4" spellcheck="false"
+                data-i18n-attr="placeholder:pgNewTextPlaceholder" placeholder="from below, low angle, ..."></textarea>
+            </label>
+            <label>
+              <span data-i18n="pgNewNoteLabel">备注</span>
+              <input class="pg-input" id="pgNewNote" type="text" maxlength="200" autocomplete="off"
+                data-i18n-attr="placeholder:pgNewNotePlaceholder" placeholder="什么时候用、跟哪条搭">
+            </label>
+            <label>
+              <span data-i18n="pgNewGroupLabel">分类</span>
+              <select class="pg-input" id="pgNewGroup"></select>
+            </label>
+            <div class="pg-newpanel-foot">
+              <button class="ghost-btn" id="pgNewCancel" type="button" data-i18n="cancel">取消</button>
+              <button class="gen-btn" id="pgNewOk" type="button" data-i18n="pgNewOk">加进去</button>
+            </div>
+          </aside>
         </section>
       </div>
     </div>

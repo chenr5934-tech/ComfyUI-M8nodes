@@ -350,6 +350,73 @@
 }
 .oc-list .oc-tools button { padding: 3px 8px; font-size: 11.5px; }
 .oc-search { margin-bottom: 10px; }
-@media (max-width: 1100px) { .oc-list { columns: 3 240px; } }
-@media (max-width: 900px)  { .oc-list { columns: 2 220px; } }
-@media (max-width: 620px)  { .oc-list { columns: 1; } }
+
+/* ---- 分页网格（2026-12）----
+   columns 是按列纵向填充的，读起来是「第 1 列从上往下」，跟「横向 1 2 3 4、
+   换行 5 6 7 8」的自然顺序对不上，也数不出每页几张。
+   grid 按行流排，顺序天然一致，一页 12 张 = 4 列 × 3 行。
+   columns: auto 把上面那几条 columns 声明抵掉。 */
+.oc-list {
+  display: grid;
+  columns: auto;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  column-gap: 8px;
+  row-gap: 8px;
+  align-items: start;
+}
+.oc-list .oc-row {
+  /* grid 里 margin-bottom 会变成额外行距，行距统一交给 row-gap */
+  margin: 0;
+}
+@media (max-width: 1100px) { .oc-list { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 900px)  { .oc-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 620px)  { .oc-list { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---- 分页条（2026-12）----
+   只有一页时不显示：一条「1 / 1」摆在那里只是噪音。 */
+.oc-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 16px 0 6px;
+}
+.oc-pager.is-hidden { display: none; }
+.oc-pager-label {
+  min-width: 96px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-sub);
+}
+.oc-pager button[disabled] { opacity: 0.4; pointer-events: none; }
+
+/* ---- 新建面板（非模态，2026-12）----
+   不用遮罩、不锁滚动：填表的时候页面照样能翻、能点别的卡。
+   固定在右上，滚动时跟着视口走。 */
+.oc-newpanel {
+  position: fixed;
+  right: 20px;
+  top: 92px;
+  z-index: 60;
+  width: min(360px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  background: var(--panel-bg);
+  box-shadow: 0 18px 48px var(--soft-shadow);
+}
+.oc-newpanel.is-hidden { display: none; }
+.oc-newpanel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.oc-newpanel-head h2 { margin: 0; font-size: 14px; }
+.oc-newpanel label { display: block; font-size: 12px; color: var(--text-sub); }
+.oc-newpanel .oc-input { margin-top: 4px; }
+.oc-newpanel textarea.oc-input { min-height: 76px; resize: vertical; }
+.oc-newpanel-foot { display: flex; justify-content: flex-end; gap: 8px; }
