@@ -111,6 +111,39 @@
               <button class="gen-btn" id="ocNewOk" type="button" data-i18n="newSave">保存</button>
             </div>
           </aside>
+
+          <!-- 看详情：只读，和新建面板同一套非模态手法（无遮罩、不锁滚动、点外不关、Esc 关）。
+               只把整条内容摊开看，不给编辑 —— 编辑仍在卡片上做，免得两处状态打架。 -->
+          <aside class="oc-detail is-hidden" id="ocDetail" role="dialog" aria-modal="false"
+            aria-label="详情" data-i18n-attr="aria-label:detailTitle">
+            <div class="oc-dt-head">
+              <h2 data-i18n="detailTitle">详情</h2>
+              <button class="ghost-btn oc-np-x" id="ocDetailX" type="button" aria-label="关闭" data-i18n-attr="aria-label:closeLabel">×</button>
+            </div>
+            <div class="oc-dt-body">
+              <figure class="oc-dt-media is-hidden" id="ocDetailMedia">
+                <img id="ocDetailImg" alt="例图">
+              </figure>
+              <div class="oc-dt-fields">
+                <div class="oc-dt-field">
+                  <span data-i18n="detailName">名字</span>
+                  <p id="ocDetailName"></p>
+                </div>
+                <div class="oc-dt-field oc-dt-grow">
+                  <span data-i18n="detailTraits">特征词</span>
+                  <pre id="ocDetailPrompt"></pre>
+                </div>
+                <div class="oc-dt-field">
+                  <span data-i18n="detailUpdated">最后改动</span>
+                  <p id="ocDetailTime"></p>
+                </div>
+              </div>
+            </div>
+            <div class="oc-dt-foot">
+              <button class="ghost-btn" id="ocDetailCopy" type="button" data-i18n="ocCopy">复制特征词</button>
+              <button class="gen-btn" id="ocDetailClose" type="button" data-i18n="detailClose">关闭</button>
+            </div>
+          </aside>
         </section>
       </div>
     </div>

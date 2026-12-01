@@ -124,6 +124,46 @@
               <button class="gen-btn" id="pgNewOk" type="button" data-i18n="newSave">保存</button>
             </div>
           </aside>
+
+          <!-- 看详情：只读，和新建面板同一套非模态手法（无遮罩、不锁滚动、点外不关、Esc 关）。 -->
+          <aside class="pg-detail is-hidden" id="pgDetail" role="dialog" aria-modal="false"
+            aria-label="详情" data-i18n-attr="aria-label:detailTitle">
+            <div class="pg-dt-head">
+              <h2 data-i18n="detailTitle">详情</h2>
+              <button class="ghost-btn pg-np-x" id="pgDetailX" type="button" aria-label="关闭" data-i18n-attr="aria-label:closeLabel">×</button>
+            </div>
+            <div class="pg-dt-body">
+              <figure class="pg-dt-media is-hidden" id="pgDetailMedia">
+                <img id="pgDetailImg" alt="例图">
+              </figure>
+              <div class="pg-dt-fields">
+                <div class="pg-dt-field">
+                  <span data-i18n="detailName">名字</span>
+                  <p id="pgDetailName"></p>
+                </div>
+                <div class="pg-dt-field">
+                  <span data-i18n="detailGroup">分类</span>
+                  <p id="pgDetailGroup"></p>
+                </div>
+                <div class="pg-dt-field pg-dt-grow">
+                  <span data-i18n="detailPrompt">提示词</span>
+                  <pre id="pgDetailPrompt"></pre>
+                </div>
+                <div class="pg-dt-field">
+                  <span data-i18n="detailNote">备注</span>
+                  <p id="pgDetailNote"></p>
+                </div>
+                <div class="pg-dt-field">
+                  <span data-i18n="detailUpdated">最后改动</span>
+                  <p id="pgDetailTime"></p>
+                </div>
+              </div>
+            </div>
+            <div class="pg-dt-foot">
+              <button class="ghost-btn" id="pgDetailCopy" type="button" data-i18n="pgCopy">复制提示词</button>
+              <button class="gen-btn" id="pgDetailClose" type="button" data-i18n="detailClose">关闭</button>
+            </div>
+          </aside>
         </section>
       </div>
     </div>

@@ -348,6 +348,12 @@ const M8OC = (() => {
     const tools = document.createElement("div");
     tools.className = "oc-tools";
 
+    /* 看详情：只读摊开的一屏。按钮放在复制旁边，「先看清楚」再复制是实际顺序 */
+    const more = document.createElement("button");
+    more.type = "button";
+    more.textContent = T("detailOpen", "详情");
+    more.addEventListener("click", function () { openDetail(rec.id); });
+
     const copy = document.createElement("button");
     copy.type = "button";
     copy.className = "primary";
@@ -371,6 +377,8 @@ const M8OC = (() => {
     st.className = "oc-state";
     st.textContent = state.dirty[rec.id] ? T("ocUnsaved", "有改动没保存") : T("ocSaved", "已保存");
 
+    more.dataset.act = "detail";
+    tools.appendChild(more);
     tools.appendChild(copy);
     tools.appendChild(save);
     tools.appendChild(del);
@@ -411,6 +419,56 @@ const M8OC = (() => {
       setStatus(T("ocSaveDone", "存好了。"));
       return true;
     });
+  }
+
+  /* ------------------------------------------------------------ 看详情 */
+
+  /* 只读摊开：把整段特征词和整张图放出来，不改任何东西。
+     跟新建面板一样是非模态 —— 无遮罩、不锁滚动、点外面不关，Esc 才关。 */
+  function fmtTime(ts) {
+    if (!ts) return "—";
+    try {
+      return new Date(ts).toLocaleString();
+    } catch (e) {
+      return "—";
+    }
+  }
+
+  function openDetail(id) {
+    const rec = find(id);
+    if (!rec || !el.detail) return;
+    state.detailId = id;
+    if (el.detailName) el.detailName.textContent = rec.name || T("detailUntitled", "（还没起名字）");
+    if (el.detailPrompt) el.detailPrompt.textContent = rec.prompt || T("detailEmpty", "还没写内容");
+    if (el.detailTime) el.detailTime.textContent = fmtTime(rec.updatedAt || rec.at);
+    if (el.detailImg && el.detailMedia) {
+      if (rec.image) {
+        el.detailImg.src = rec.image;
+        el.detailMedia.classList.remove("is-hidden");
+      } else {
+        el.detailImg.removeAttribute("src");
+        el.detailMedia.classList.add("is-hidden");
+      }
+    }
+    el.detail.classList.remove("is-hidden");
+    if (el.detailClose) el.detailClose.focus();
+  }
+
+  function closeDetail() {
+    const id = state.detailId;
+    state.detailId = null;
+    if (!el.detail) return;
+    el.detail.classList.add("is-hidden");
+    /* 焦点回到刚看的那条：键盘用户不会因为关了面板就丢位置 */
+    if (!id || !el.list || !el.list.querySelector) return;
+    const row = el.list.querySelector('[data-id="' + id + '"]');
+    const btn = row && row.querySelector ? row.querySelector('[data-act="detail"]') : null;
+    if (btn) btn.focus();
+  }
+
+  function copyDetail() {
+    const rec = find(state.detailId);
+    if (rec) copyOne(rec.id);
   }
 
   function copyOne(id) {
@@ -779,6 +837,15 @@ const M8OC = (() => {
       delX: byId("ocDelX"),
       delCancel: byId("ocDelCancel"),
       delOk: byId("ocDelOk"),
+      detail: byId("ocDetail"),
+      detailName: byId("ocDetailName"),
+      detailPrompt: byId("ocDetailPrompt"),
+      detailTime: byId("ocDetailTime"),
+      detailMedia: byId("ocDetailMedia"),
+      detailImg: byId("ocDetailImg"),
+      detailCopy: byId("ocDetailCopy"),
+      detailClose: byId("ocDetailClose"),
+      detailX: byId("ocDetailX"),
     };
     if (!el.list) return;
     /* 检索：input 即时过滤，Esc 或点 × 清空。不做防抖 ——
@@ -868,6 +935,11 @@ const M8OC = (() => {
     }
     if (el.newClear) el.newClear.addEventListener("click", clearDraftPhoto);
 
+    /* 详情面板的三个出口：右上 X、底部关闭、复制特征词（复制完不关，方便核对） */
+    if (el.detailX) el.detailX.addEventListener("click", closeDetail);
+    if (el.detailClose) el.detailClose.addEventListener("click", closeDetail);
+    if (el.detailCopy) el.detailCopy.addEventListener("click", copyDetail);
+
     if (el.newPanel) {
       el.newPanel.addEventListener("keydown", function (ev) {
         if (ev.key === "Escape") { closeNewOCPanel(); return; }
@@ -898,7 +970,12 @@ const M8OC = (() => {
         closeDelete();
         return;
       }
-      if (el.newPanel && !el.newPanel.classList.contains("is-hidden")) closeNewOCPanel();
+      if (el.newPanel && !el.newPanel.classList.contains("is-hidden")) {
+        closeNewOCPanel();
+        return;
+      }
+      /* 新建面板的 z 更高，先关它；详情单独一层，两者都开时按层级从外往里关 */
+      if (el.detail && !el.detail.classList.contains("is-hidden")) closeDetail();
     });
 
     /* 先渲染一次。IndexedDB 是异步的 —— 等它回来才第一次 render 的话，

@@ -549,6 +549,13 @@ const M8Prompts = (() => {
     const tools = document.createElement("div");
     tools.className = "pg-tools";
 
+    /* 看详情：只读摊开的一屏。长提示词在卡片里挤成小框看不全，这里给足地方 */
+    const more = document.createElement("button");
+    more.type = "button";
+    more.textContent = T("detailOpen", "详情");
+    more.dataset.act = "detail";
+    more.addEventListener("click", function () { openDetail(rec.id); });
+
     const copy = document.createElement("button");
     copy.type = "button";
     copy.className = "primary";
@@ -576,6 +583,7 @@ const M8Prompts = (() => {
     st.className = "pg-state";
     st.textContent = state.dirty[rec.id] ? T("pgDirty", "有改动没保存") : T("pgSaved", "已保存");
 
+    tools.appendChild(more);
     tools.appendChild(copy);
     tools.appendChild(cp);
     tools.appendChild(save);
@@ -639,6 +647,64 @@ const M8Prompts = (() => {
     Object.keys(patch).forEach(function (k) { rec[k] = patch[k]; });
     rec.updatedAt = now();
     markDirty(id, true);
+  }
+
+  /* ------------------------------------------------------------ 看详情 */
+
+  /* 只读摊开：整段提示词、分类、备注、例图全给出来，卡片里改，这里只看。
+     和新建面板一样是非模态 —— 无遮罩、不锁滚动、点外面不关，Esc 才关。 */
+  function fmtTime(ts) {
+    if (!ts) return "—";
+    try {
+      return new Date(ts).toLocaleString();
+    } catch (e) {
+      return "—";
+    }
+  }
+
+  /* 详情里显示分类名：没归类就写「未分类」，别留空白格 */
+  function detailGroupName(rec) {
+    return groupNameOf(state.groups, rec && rec.groupId) || T("pgFilterNone", "未分类");
+  }
+
+  function openDetail(id) {
+    const rec = findCard(id);
+    if (!rec || !el.detail) return;
+    state.detailId = id;
+    if (el.detailName) el.detailName.textContent = rec.name || T("detailUntitled", "（还没起名字）");
+    if (el.detailGroup) el.detailGroup.textContent = detailGroupName(rec);
+    if (el.detailPrompt) el.detailPrompt.textContent = rec.text || T("detailEmpty", "还没写内容");
+    if (el.detailNote) el.detailNote.textContent = rec.note || T("detailEmpty", "还没写内容");
+    if (el.detailTime) el.detailTime.textContent = fmtTime(rec.updatedAt || rec.at);
+    if (el.detailImg && el.detailMedia) {
+      if (rec.image) {
+        el.detailImg.src = rec.image;
+        el.detailMedia.classList.remove("is-hidden");
+      } else {
+        el.detailImg.removeAttribute("src");
+        el.detailMedia.classList.add("is-hidden");
+      }
+    }
+    el.detail.classList.remove("is-hidden");
+    if (el.detailClose) el.detailClose.focus();
+  }
+
+  function closeDetail() {
+    const id = state.detailId;
+    state.detailId = null;
+    if (!el.detail) return;
+    el.detail.classList.add("is-hidden");
+    /* 焦点回到刚看的那条：键盘用户不会因为关了面板就丢位置 */
+    const host = el.list || el.cards;
+    if (!id || !host || !host.querySelector) return;
+    const row = host.querySelector('[data-id="' + id + '"]');
+    const btn = row && row.querySelector ? row.querySelector('[data-act="detail"]') : null;
+    if (btn) btn.focus();
+  }
+
+  function copyDetail() {
+    const rec = findCard(state.detailId);
+    if (rec) copyOne(rec.id);
   }
 
   function saveOne(id) {
@@ -1076,6 +1142,17 @@ const M8Prompts = (() => {
       nameOk: byId("pgNameOk"),
       nameCancel: byId("pgNameCancel"),
       nameX: byId("pgNameX"),
+      detail: byId("pgDetail"),
+      detailName: byId("pgDetailName"),
+      detailGroup: byId("pgDetailGroup"),
+      detailPrompt: byId("pgDetailPrompt"),
+      detailNote: byId("pgDetailNote"),
+      detailTime: byId("pgDetailTime"),
+      detailMedia: byId("pgDetailMedia"),
+      detailImg: byId("pgDetailImg"),
+      detailCopy: byId("pgDetailCopy"),
+      detailClose: byId("pgDetailClose"),
+      detailX: byId("pgDetailX"),
     };
     if (!el.list) return;
     /* 检索：input 即时过滤，Esc 或点 × 清空。不做防抖 ——
@@ -1196,6 +1273,13 @@ const M8Prompts = (() => {
 
     /* Esc 逐层退：先关弹窗，再关新建面板。新建面板不是模态的，
        但它在最上层，键盘用户的直觉是先撤掉眼前这一层 */
+    /* 详情面板的三个出口：右上 X、底部关闭、复制（复制完不关，方便核对） */
+    if (el.detailX) el.detailX.addEventListener("click", closeDetail);
+    if (el.detailClose) el.detailClose.addEventListener("click", closeDetail);
+    if (el.detailCopy) el.detailCopy.addEventListener("click", copyDetail);
+
+    /* Esc 逐层退：先关弹窗，再关新建面板，最后关详情。新建面板不是模态的，
+       但它在最上层，键盘用户的直觉是先撤掉眼前这一层 */
     document.addEventListener("keydown", function (ev) {
       if (ev.key !== "Escape") return;
       if (el.delModal && !el.delModal.classList.contains("is-hidden")) {
@@ -1206,7 +1290,11 @@ const M8Prompts = (() => {
         closeNameModal();
         return;
       }
-      if (el.newPanel && !el.newPanel.classList.contains("is-hidden")) closeNewPanel();
+      if (el.newPanel && !el.newPanel.classList.contains("is-hidden")) {
+        closeNewPanel();
+        return;
+      }
+      if (el.detail && !el.detail.classList.contains("is-hidden")) closeDetail();
     });
 
     Promise.all([loadCards(), loadGroups()]).then(function (res) {

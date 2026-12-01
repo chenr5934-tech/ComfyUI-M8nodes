@@ -68,7 +68,11 @@
   position: relative;
   flex: 0 0 176px;
   width: 176px;
-  aspect-ratio: 1;
+  /* 框跟着图走：竖图高、横图矮，不再强行切成正方形把画面塞成中间一条。
+     min-height 给没图时的提示行留位置，避免列表上下跳。 */
+  min-height: 176px;
+  height: auto;
+  align-self: flex-start;
   display: grid;
   place-items: center;
   overflow: hidden;
@@ -90,7 +94,9 @@
 .oc-photo img {
   display: block;
   width: 100%;
-  height: 100%;
+  height: auto;
+  /* 按原比例铺满列宽；只有极长的图才封顶，封顶后 contain 保证仍然看全 */
+  max-height: 360px;
   /* 例图要能看清整张，所以是 contain 不是 cover */
   object-fit: contain;
 }
@@ -409,12 +415,107 @@
   gap: 12px;
   padding: 16px 18px;
   overflow: auto;
-  border: 1px solid var(--border);
+  /* 浮层必须是实底：底下铺满的是卡片和例图，半透明会透出叠影，读不清也分不出层次 */
+  border: 1px solid color-mix(in srgb, var(--accent) 20%, var(--border));
   border-radius: var(--r-card);
-  background: var(--panel-bg);
-  box-shadow: 0 24px 64px var(--soft-shadow);
+  background: color-mix(in srgb, var(--bg-main) 94%, #ffffff);
+  box-shadow: 0 32px 80px rgba(0, 0, 0, 0.62), 0 1px 0 rgba(255, 255, 255, 0.05) inset;
 }
 .oc-newpanel.is-hidden { display: none; }
+
+/* ---- 详情（只读，同样非模态）----
+   z 比新建面板低一档，和删除确认（.modal）之间也留出距离，
+   三层同开时谁在上面是确定的。 */
+.oc-detail {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 55;
+  width: min(880px, calc(100vw - 48px));
+  max-height: min(80vh, calc(100vh - 96px));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px;
+  overflow: auto;
+  border: 1px solid color-mix(in srgb, var(--accent) 20%, var(--border));
+  border-radius: var(--r-card);
+  background: color-mix(in srgb, var(--bg-main) 94%, #ffffff);
+  box-shadow: 0 32px 80px rgba(0, 0, 0, 0.62), 0 1px 0 rgba(255, 255, 255, 0.05) inset;
+}
+.oc-detail.is-hidden { display: none; }
+.oc-dt-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex: none;
+}
+.oc-dt-head h2 { margin: 0; font-size: 15px; font-weight: 600; color: var(--text-1); }
+.oc-dt-body {
+  display: grid;
+  /* 左图右字；图跟着自己比例走，不用固定方格去裁它 */
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  gap: 16px;
+  align-items: start;
+}
+.oc-dt-media {
+  margin: 0;
+  min-height: 180px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--r-item);
+  background-color: rgba(255, 255, 255, 0.035);
+}
+.oc-dt-media img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 56vh;
+  object-fit: contain;
+}
+.oc-dt-media.is-hidden { display: none; }
+.oc-dt-fields { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.oc-dt-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.oc-dt-field > span { color: var(--text-sub); font-size: 12px; letter-spacing: 0.02em; }
+.oc-dt-field > p {
+  margin: 0;
+  color: var(--text-1);
+  font-size: 14px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.oc-dt-field > pre {
+  margin: 0;
+  padding: 10px 12px;
+  max-height: 44vh;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--r-ctl);
+  background: color-mix(in srgb, var(--bg-main) 72%, #ffffff 8%);
+  color: var(--text-1);
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.oc-dt-grow { flex: 1 1 auto; }
+.oc-dt-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex: none;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+@media (max-width: 720px) {
+  .oc-dt-body { grid-template-columns: minmax(0, 1fr); }
+}
 .oc-np-head {
   display: flex;
   align-items: center;
