@@ -214,20 +214,50 @@ const M8OC = (() => {
     renderPager(list.length, pages);
   }
 
-  /* 只有一页时不画分页条 —— 一条「第 1 / 1 页」摆在那里只是噪音 */
+  /* 分页条上下一组：同一个函数把同一份状态画到两个挂载点，两边的页码和禁用态
+     因此天然一致，不用手工同步。只有一页时也画 —— 「第 1 / 1 页」比一条空着
+     更像话，两侧按钮置灰就行。按钮上放 data-page 走委派，不复制两套 id 和事件。 */
+  function pagerHosts() {
+    return [el.pagerTop, el.pagerBottom];
+  }
+
   function renderPager(total, pages) {
-    if (!el.pager) return;
-    const show = total > PAGE_SIZE;
-    el.pager.classList.toggle("is-hidden", !show);
-    if (!show) return;
-    if (el.pageLabel) {
-      el.pageLabel.textContent = T("pagerLabel", "第 {page} / {pages} 页", {
-        page: state.page + 1,
-        pages: pages,
-      });
-    }
-    if (el.prev) el.prev.disabled = state.page <= 0;
-    if (el.next) el.next.disabled = state.page >= pages - 1;
+    const hosts = pagerHosts();
+    if (!hosts[0] && !hosts[1]) return;
+    const safePages = Math.max(1, pages || 1);
+    const label = T("pagerLabel", "第 {page} / {pages} 页", {
+      page: state.page + 1,
+      pages: safePages,
+    });
+    hosts.forEach(function (host) {
+      if (!host) return;
+      host.innerHTML = "";
+      const bar = document.createElement("div");
+      bar.className = "oc-pager";
+
+      const prev = document.createElement("button");
+      prev.type = "button";
+      prev.className = "ghost-btn";
+      prev.dataset.page = "prev";
+      prev.textContent = T("pagerPrev", "上一页");
+      prev.disabled = state.page <= 0;
+
+      const mid = document.createElement("span");
+      mid.className = "oc-pager-label";
+      mid.textContent = label;
+
+      const next = document.createElement("button");
+      next.type = "button";
+      next.className = "ghost-btn";
+      next.dataset.page = "next";
+      next.textContent = T("pagerNext", "下一页");
+      next.disabled = state.page >= safePages - 1;
+
+      bar.appendChild(prev);
+      bar.appendChild(mid);
+      bar.appendChild(next);
+      host.appendChild(bar);
+    });
   }
 
   function goPage(delta) {
@@ -455,32 +485,73 @@ const M8OC = (() => {
     photo.appendChild(tools);
   }
 
-  /* 新建不再当场插一条空记录：先填名字和特征词，确认后才落库，
-     位置就是自然顺序的最后一格。 */
-  function openNewOC() {
-    if (!el.newPanel) return;
-    if (el.newName) el.newName.value = "";
-    if (el.newPrompt) el.newPrompt.value = "";
-    el.newPanel.classList.remove("is-hidden");
-    if (el.newName && el.newName.focus) el.newName.focus();
+  /* 新建面板里那只还没落库的例图，存成 dataURL —— 和 rec.image 同一个形状，
+     保存时原样塞进记录里就行，不另造第二套存储。 */
+  let draftImage = "";
+
+  function showPhotoError(text) {
+    if (el.newErr) el.newErr.textContent = text || "";
   }
 
-  function closeNewOCPanel() {
-    if (!el.newPanel) return;
-    el.newPanel.classList.add("is-hidden");
+  /* 空态 / 预览 / 「换一张|移除」三者互斥，统一在这里切 */
+  function renderDraftPhoto() {
+    const has = !!draftImage;
+    if (el.newPreview) {
+      if (has) el.newPreview.src = draftImage;
+      el.newPreview.classList.toggle("is-hidden", !has);
+    }
+    if (el.newDropEmpty) el.newDropEmpty.classList.toggle("is-hidden", has);
+    if (el.newTools) el.newTools.classList.toggle("is-hidden", !has);
+    if (el.newDrop) el.newDrop.classList.toggle("has-image", has);
   }
 
-  /* 落库 + 追加到末尾。add() 和「新建面板」都走这里，省得两条路各写一遍 */
-  function createOC(name, prompt) {
+  /* 点选和拖拽都走这里。非图片当场挡下并说清楚，不能静默失败 */
+  function pickDraftPhoto(file) {
+    if (!file) return;
+    if (!/^image\//.test(String(file.type || ""))) {
+      showPhotoError(T("imgNotImage", "这不是图片文件；换一张 PNG / JPG / WEBP / GIF 试试"));
+      return;
+    }
+    showPhotoError("");
+    setStatus(T("ocReading", "正在读图…"));
+    readImage(file).then(function (dataUrl) {
+      if (!dataUrl) {
+        setStatus("");
+        showPhotoError(T("ocImageUnreadable", "这张图读不出来。"));
+        return;
+      }
+      draftImage = dataUrl;
+      renderDraftPhoto();
+      setStatus("");
+    });
+  }
+
+  function clearDraftPhoto() {
+    draftImage = "";
+    if (el.newPhoto) el.newPhoto.value = "";
+    renderDraftPhoto();
+    showPhotoError("");
+  }
+
+  /* 落库 + 追加到末尾。add() 和「新建面板」都走这里，省得两条路各写一遍。
+     存不进去时记录仍然进内存列表（脚本化造数据靠这条路），但会打上
+     stored=false（非枚举，不会跟着写进库）—— 调用方据此说清楚「关掉就没了」，
+     不假装存上了。 */
+  function createOC(name, prompt, image) {
     const rec = {
       name: name,
       prompt: prompt,
-      image: "",
+      image: image || "",
       at: Date.now(),
       updatedAt: Date.now(),
     };
     return saveRec(rec).then(function (id) {
-      rec.id = typeof id === "number" ? id : (state.list.length ? Math.max.apply(null, state.list.map(function (r) { return r.id; })) + 1 : 1);
+      const stored = id !== null && id !== undefined;
+      rec.id = stored
+        ? id
+        : (state.list.length ? Math.max.apply(null, state.list.map(function (r) { return r.id; })) + 1 : 1);
+      /* 不可枚举：JSON 序列化会跳过它，不会污染 oc.json 里的记录 */
+      Object.defineProperty(rec, "stored", { value: stored, writable: true, configurable: true });
       state.list.push(rec);
       return rec;
     });
@@ -488,24 +559,35 @@ const M8OC = (() => {
 
   /* 程序化新增一条空记录：老入口，脚本化造数据和回归测试都靠它 */
   function add() {
-    return createOC("", "").then(function (rec) {
+    return createOC("", "", "").then(function (rec) {
       render();
+      if (rec && rec.stored === false) {
+        setStatus(T("ocNoStore", "这个浏览器不给存东西，这次加的内容关掉页面就没了。"), true);
+        return rec;
+      }
       setStatus(T("ocAdded", "加了一条，左边传例图、右边写特征词。"));
       return rec;
     });
   }
 
+  /* 新建不再当场插一条空记录：先填名字与例图，确认后才落库，
+     位置就是自然顺序的最后一格。 */
   function openNewOC() {
     if (!el.newPanel) return;
     if (el.newName) el.newName.value = "";
     if (el.newPrompt) el.newPrompt.value = "";
+    clearDraftPhoto();
     el.newPanel.classList.remove("is-hidden");
     if (el.newName && el.newName.focus) el.newName.focus();
   }
 
+  /* Esc / 放弃修改 / 保存之后都走这里。面板里填的东西一律不落库，
+     焦点交回「新建」按钮 —— 不然焦点留在已隐藏的面板里，键盘用户下一步没处落。 */
   function closeNewOCPanel() {
     if (!el.newPanel) return;
     el.newPanel.classList.add("is-hidden");
+    clearDraftPhoto();
+    if (el.addBtn && el.addBtn.focus) el.addBtn.focus();
   }
 
   function submitNewOC() {
@@ -516,12 +598,16 @@ const M8OC = (() => {
       return;
     }
     const prompt = el.newPrompt ? String(el.newPrompt.value).trim() : "";
-    createOC(name, prompt).then(function () {
+    createOC(name, prompt, draftImage).then(function (rec) {
       /* 跳到最后一页，不然「加进去了」在眼皮底下看不见 */
       const list = visibleList(state.list, state.query);
       state.page = Math.max(0, Math.ceil(list.length / PAGE_SIZE) - 1);
       render();
       closeNewOCPanel();
+      if (!rec || rec.stored === false) {
+        setStatus(T("newNoStorage", "没存上：这个浏览器不给存东西，这条关掉页面就没了"), true);
+        return;
+      }
       setStatus(T("ocAddedOne", "加进去了：{name}", { name: name }));
       if (el.list && el.list.scrollIntoView) {
         el.list.scrollIntoView({ block: "start", behavior: "smooth" });
@@ -672,16 +758,22 @@ const M8OC = (() => {
       status: byId("ocStatus"),
       backupOut: byId("ocBackupOut"),
       backupIn: byId("ocBackupIn"),
-      pager: byId("ocPager"),
-      pageLabel: byId("ocPageLabel"),
-      prev: byId("ocPrev"),
-      next: byId("ocNext"),
+      pagerTop: byId("ocPagerTop"),
+      pagerBottom: byId("ocPagerBottom"),
       newPanel: byId("ocNewPanel"),
       newName: byId("ocNewName"),
       newPrompt: byId("ocNewPrompt"),
       newOk: byId("ocNewOk"),
       newCancel: byId("ocNewCancel"),
       newX: byId("ocNewX"),
+      newDrop: byId("ocNewDrop"),
+      newDropEmpty: byId("ocNewDropEmpty"),
+      newPhoto: byId("ocNewPhoto"),
+      newPreview: byId("ocNewPreview"),
+      newTools: byId("ocNewTools"),
+      newSwap: byId("ocNewSwap"),
+      newClear: byId("ocNewClear"),
+      newErr: byId("ocNewErr"),
       delModal: byId("ocDelModal"),
       delText: byId("ocDelText"),
       delX: byId("ocDelX"),
@@ -718,15 +810,68 @@ const M8OC = (() => {
 
 
     if (el.addBtn) el.addBtn.addEventListener("click", openNewOC);
-    if (el.prev) el.prev.addEventListener("click", function () { goPage(-1); });
-    if (el.next) el.next.addEventListener("click", function () { goPage(1); });
+
+    /* 两组分页条共用一份委派：按钮上放 data-page，不复制两套 id 和事件 ——
+       复制两份 HTML 各绑一次，迟早会漏掉一处 */
+    [el.pagerTop, el.pagerBottom].forEach(function (host) {
+      if (!host) return;
+      host.addEventListener("click", function (ev) {
+        const btn = ev.target && ev.target.closest ? ev.target.closest("[data-page]") : null;
+        if (!btn || btn.disabled) return;
+        goPage(btn.dataset.page === "prev" ? -1 : 1);
+      });
+    });
+
     if (el.newOk) el.newOk.addEventListener("click", submitNewOC);
     if (el.newCancel) el.newCancel.addEventListener("click", closeNewOCPanel);
     if (el.newX) el.newX.addEventListener("click", closeNewOCPanel);
+
+    /* 例图：点投放区、按回车/空格、点「换一张」都走同一个 file input；
+       拖进来的图也走 pickDraftPhoto —— 两条路只有一份类型检查 */
+    if (el.newPhoto) {
+      el.newPhoto.addEventListener("change", function () {
+        const f = el.newPhoto.files && el.newPhoto.files[0];
+        el.newPhoto.value = "";
+        if (f) pickDraftPhoto(f);
+      });
+    }
+    if (el.newDrop) {
+      el.newDrop.addEventListener("click", function (ev) {
+        if (ev.target === el.newPhoto) return;
+        if (el.newPhoto) el.newPhoto.click();
+      });
+      el.newDrop.addEventListener("keydown", function (ev) {
+        if (ev.key === "Enter" || ev.key === " ") {
+          ev.preventDefault();
+          if (el.newPhoto) el.newPhoto.click();
+        }
+      });
+      /* dragover 不挡默认行为的话，浏览器会直接把图打开在新标签页 */
+      el.newDrop.addEventListener("dragover", function (ev) {
+        ev.preventDefault();
+        el.newDrop.classList.add("is-drop");
+      });
+      el.newDrop.addEventListener("dragleave", function () {
+        el.newDrop.classList.remove("is-drop");
+      });
+      el.newDrop.addEventListener("drop", function (ev) {
+        ev.preventDefault();
+        el.newDrop.classList.remove("is-drop");
+        const dt = ev.dataTransfer;
+        pickDraftPhoto(dt && dt.files && dt.files[0]);
+      });
+    }
+    if (el.newSwap) {
+      el.newSwap.addEventListener("click", function () {
+        if (el.newPhoto) el.newPhoto.click();
+      });
+    }
+    if (el.newClear) el.newClear.addEventListener("click", clearDraftPhoto);
+
     if (el.newPanel) {
       el.newPanel.addEventListener("keydown", function (ev) {
         if (ev.key === "Escape") { closeNewOCPanel(); return; }
-        /* 名字那栏按回车等于点「加进去」，填表时少挪一次鼠标 */
+        /* 单行输入里按回车等于点「保存」，填表时少挪一次鼠标 */
         if (ev.key === "Enter" && ev.target === el.newName) {
           ev.preventDefault();
           submitNewOC();
@@ -745,10 +890,15 @@ const M8OC = (() => {
         if (ev.target === el.delModal) closeDelete();
       });
     }
+    /* Esc 是面板唯一的退出捷径：点在面板外不关（非模态误关代价太大），
+       但焦点跑到页面上别处之后 Esc 也得管用，所以挂在 document 上 */
     document.addEventListener("keydown", function (ev) {
       if (ev.key !== "Escape") return;
-      if (!el.delModal || el.delModal.classList.contains("is-hidden")) return;
-      closeDelete();
+      if (el.delModal && !el.delModal.classList.contains("is-hidden")) {
+        closeDelete();
+        return;
+      }
+      if (el.newPanel && !el.newPanel.classList.contains("is-hidden")) closeNewOCPanel();
     });
 
     /* 先渲染一次。IndexedDB 是异步的 —— 等它回来才第一次 render 的话，

@@ -373,15 +373,17 @@
 @media (max-width: 620px)  { .oc-list { grid-template-columns: minmax(0, 1fr); } }
 
 /* ---- 分页条（2026-12）----
-   只有一页时不显示：一条「1 / 1」摆在那里只是噪音。 */
+   列表上下一组，同一个 renderPager 往两个挂载点各画一遍，页码和禁用态天然同步。
+   只有一页时也照画 —— 「第 1 / 1 页」比一条空着更像话，两侧按钮置灰就行。 */
+.oc-pagerbar { display: flex; justify-content: center; }
+.oc-pagerbar:empty { display: none; }
 .oc-pager {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 12px;
-  margin: 16px 0 6px;
+  margin: 12px 0 8px;
 }
-.oc-pager.is-hidden { display: none; }
 .oc-pager-label {
   min-width: 96px;
   text-align: center;
@@ -390,33 +392,122 @@
 }
 .oc-pager button[disabled] { opacity: 0.4; pointer-events: none; }
 
-/* ---- 新建面板（非模态，2026-12）----
-   不用遮罩、不锁滚动：填表的时候页面照样能翻、能点别的卡。
-   固定在右上，滚动时跟着视口走。 */
+/* ---- 新建面板（非模态、居中两列，2026-12）----
+   不用遮罩、不锁 body 滚动、点外面也不关：填表时页面照样能翻、能点别的卡。
+   fixed + translate 居中；宽 min(880px, 100vw-48px)，高封顶 80vh，
+   内容超出时面板自己滚，底部按钮不会被挤出屏幕。 */
 .oc-newpanel {
   position: fixed;
-  right: 20px;
-  top: 92px;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
   z-index: 60;
-  width: min(360px, calc(100vw - 32px));
+  width: min(880px, calc(100vw - 48px));
+  max-height: min(80vh, calc(100vh - 96px));
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 14px;
+  gap: 12px;
+  padding: 16px 18px;
+  overflow: auto;
   border: 1px solid var(--border);
   border-radius: var(--r-card);
   background: var(--panel-bg);
-  box-shadow: 0 18px 48px var(--soft-shadow);
+  box-shadow: 0 24px 64px var(--soft-shadow);
 }
 .oc-newpanel.is-hidden { display: none; }
-.oc-newpanel-head {
+.oc-np-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  flex: none;
 }
-.oc-newpanel-head h2 { margin: 0; font-size: 14px; }
-.oc-newpanel label { display: block; font-size: 12px; color: var(--text-sub); }
-.oc-newpanel .oc-input { margin-top: 4px; }
-.oc-newpanel textarea.oc-input { min-height: 76px; resize: vertical; }
-.oc-newpanel-foot { display: flex; justify-content: flex-end; gap: 8px; }
+.oc-np-head h2 { margin: 0; font-size: 15px; }
+.oc-np-x { padding: 2px 8px; font-size: 14px; line-height: 1; }
+
+/* 左例图（约 1/3）、右字段（约 2/3） */
+.oc-np-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 16px;
+  align-items: stretch;
+  min-height: 0;
+}
+.oc-np-media {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.oc-np-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 208px;
+  padding: 10px;
+  border: 1px dashed var(--border);
+  border-radius: var(--r-item);
+  background: var(--card);
+  cursor: pointer;
+  text-align: center;
+  overflow: hidden;
+  transition: border-color 0.16s var(--ease), background 0.16s var(--ease);
+}
+.oc-np-drop:hover,
+.oc-np-drop:focus-visible { border-color: var(--accent); outline: none; }
+.oc-np-drop.is-drop { border-color: var(--accent); background: var(--card-hover); }
+.oc-np-drop.has-image { padding: 6px; }
+.oc-np-drop-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-sub);
+}
+.oc-np-drop-ico { font-size: 26px; line-height: 1; }
+.oc-np-drop-hint { font-size: 12.5px; }
+.oc-np-drop-sub { font-size: 11px; opacity: 0.75; }
+.oc-np-preview {
+  display: block;
+  width: 100%;
+  max-height: 256px;
+  object-fit: contain;
+  border-radius: var(--r-ctl);
+}
+.oc-np-media-tools { display: flex; justify-content: center; gap: 8px; }
+.oc-np-err { min-height: 16px; font-size: 12px; color: #e0705f; }
+
+.oc-np-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  min-height: 0;
+}
+.oc-np-field { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+.oc-np-field > label { font-size: 12px; color: var(--text-sub); }
+.oc-np-field .oc-input { width: 100%; box-sizing: border-box; }
+/* 特征词那栏吃掉剩余高度：面板拉高时它是被拉长的那一块，而不是底下的空隙 */
+.oc-np-field-grow { flex: 1 1 auto; }
+.oc-np-field-grow textarea.oc-input {
+  flex: 1 1 auto;
+  min-height: 140px;
+  resize: vertical;
+}
+.oc-np-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex: none;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+/* 窄屏：单列，例图不再挤在左边 */
+@media (max-width: 720px) {
+  .oc-np-body { grid-template-columns: minmax(0, 1fr); }
+  .oc-np-drop { min-height: 150px; }
+  .oc-np-preview { max-height: 180px; }
+}

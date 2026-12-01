@@ -549,15 +549,17 @@
 @media (max-width: 620px)  { .pg-list { grid-template-columns: minmax(0, 1fr); } }
 
 /* ---- 分页条（2026-12）----
-   只有一页时不显示：一条「1 / 1」摆在那里只是噪音。 */
+   列表上下一组，同一个 renderPager 往两个挂载点各画一遍，页码和禁用态天然同步。
+   只有一页时也照画 —— 「第 1 / 1 页」比一条空着更像话，两侧按钮置灰就行。 */
+.pg-pagerbar { display: flex; justify-content: center; }
+.pg-pagerbar:empty { display: none; }
 .pg-pager {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 12px;
-  margin: 16px 0 6px;
+  margin: 12px 0 8px;
 }
-.pg-pager.is-hidden { display: none; }
 .pg-pager-label {
   min-width: 96px;
   text-align: center;
@@ -566,33 +568,130 @@
 }
 .pg-pager button[disabled] { opacity: 0.4; pointer-events: none; }
 
-/* ---- 新建面板（非模态，2026-12）----
-   不用遮罩、不锁滚动：填表的时候页面照样能翻、能点别的卡。
-   固定在右上，滚动时跟着视口走。 */
+/* ---- 新建面板（非模态、居中两列，2026-12）----
+   不用遮罩、不锁 body 滚动、点外面也不关：填表时页面照样能翻、能点别的卡。
+   fixed + translate 居中；宽 min(880px, 100vw-48px)，高封顶 80vh，
+   内容超出时面板自己滚，底部按钮不会被挤出屏幕。 */
 .pg-newpanel {
   position: fixed;
-  right: 20px;
-  top: 92px;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
   z-index: 60;
-  width: min(400px, calc(100vw - 32px));
+  width: min(880px, calc(100vw - 48px));
+  max-height: min(80vh, calc(100vh - 96px));
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 14px;
+  gap: 12px;
+  padding: 16px 18px;
+  overflow: auto;
   border: 1px solid var(--border);
   border-radius: var(--r-card);
   background: var(--panel-bg);
-  box-shadow: 0 18px 48px var(--soft-shadow);
+  box-shadow: 0 24px 64px var(--soft-shadow);
 }
 .pg-newpanel.is-hidden { display: none; }
-.pg-newpanel-head {
+.pg-np-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  flex: none;
 }
-.pg-newpanel-head h2 { margin: 0; font-size: 14px; }
-.pg-newpanel label { display: block; font-size: 12px; color: var(--text-sub); }
-.pg-newpanel .pg-input { margin-top: 4px; }
-.pg-newpanel textarea.pg-input { min-height: 92px; resize: vertical; }
-.pg-newpanel-foot { display: flex; justify-content: flex-end; gap: 8px; }
+.pg-np-head h2 { margin: 0; font-size: 15px; }
+.pg-np-x { padding: 2px 8px; font-size: 14px; line-height: 1; }
+
+/* 左例图（约 1/3）、右字段（约 2/3） */
+.pg-np-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 16px;
+  align-items: stretch;
+  min-height: 0;
+}
+.pg-np-media {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.pg-np-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 208px;
+  padding: 10px;
+  border: 1px dashed var(--border);
+  border-radius: var(--r-item);
+  background: var(--card);
+  cursor: pointer;
+  text-align: center;
+  overflow: hidden;
+  transition: border-color 0.16s var(--ease), background 0.16s var(--ease);
+}
+.pg-np-drop:hover,
+.pg-np-drop:focus-visible { border-color: var(--accent); outline: none; }
+.pg-np-drop.is-drop { border-color: var(--accent); background: var(--card-hover); }
+.pg-np-drop.has-image { padding: 6px; }
+.pg-np-drop-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-sub);
+}
+.pg-np-drop-ico { font-size: 26px; line-height: 1; }
+.pg-np-drop-hint { font-size: 12.5px; }
+.pg-np-drop-sub { font-size: 11px; opacity: 0.75; }
+.pg-np-preview {
+  display: block;
+  width: 100%;
+  max-height: 256px;
+  object-fit: contain;
+  border-radius: var(--r-ctl);
+}
+.pg-np-media-tools { display: flex; justify-content: center; gap: 8px; }
+.pg-np-err { min-height: 16px; font-size: 12px; color: #e0705f; }
+
+.pg-np-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  min-height: 0;
+}
+/* 名字与分类并排，各占一半 */
+.pg-np-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+  min-width: 0;
+}
+.pg-np-field { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+.pg-np-field > label { font-size: 12px; color: var(--text-sub); }
+.pg-np-field .pg-input { width: 100%; box-sizing: border-box; }
+/* 提示词正文吃掉剩余高度：面板拉高时被拉长的是它，而不是底下的空隙 */
+.pg-np-field-grow { flex: 1 1 auto; }
+.pg-np-field-grow textarea.pg-input {
+  flex: 1 1 auto;
+  min-height: 150px;
+  resize: vertical;
+}
+.pg-np-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex: none;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+/* 窄屏：单列，例图不再挤在左边，名字与分类也拆开 */
+@media (max-width: 720px) {
+  .pg-np-body { grid-template-columns: minmax(0, 1fr); }
+  .pg-np-row { grid-template-columns: minmax(0, 1fr); }
+  .pg-np-drop { min-height: 150px; }
+  .pg-np-preview { max-height: 180px; }
+}

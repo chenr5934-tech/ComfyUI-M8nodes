@@ -362,20 +362,50 @@ const M8Prompts = (() => {
     renderPager(list.length, pages);
   }
 
-  /* 只有一页时不画分页条 —— 一条「第 1 / 1 页」摆在那里只是噪音 */
+  /* 分页条上下一组：同一个函数把同一份状态画到两个挂载点，两边的页码和禁用态
+     因此天然一致，不用手工同步。只有一页时也画 —— 「第 1 / 1 页」比一条空着
+     更像话，两侧按钮置灰就行。按钮上放 data-page 走委派，不复制两套 id 和事件。 */
+  function pagerHosts() {
+    return [el.pagerTop, el.pagerBottom];
+  }
+
   function renderPager(total, pages) {
-    if (!el.pager) return;
-    const show = total > PAGE_SIZE;
-    el.pager.classList.toggle("is-hidden", !show);
-    if (!show) return;
-    if (el.pageLabel) {
-      el.pageLabel.textContent = T("pagerLabel", "第 {page} / {pages} 页", {
-        page: state.page + 1,
-        pages: pages,
-      });
-    }
-    if (el.prev) el.prev.disabled = state.page <= 0;
-    if (el.next) el.next.disabled = state.page >= pages - 1;
+    const hosts = pagerHosts();
+    if (!hosts[0] && !hosts[1]) return;
+    const safePages = Math.max(1, pages || 1);
+    const label = T("pagerLabel", "第 {page} / {pages} 页", {
+      page: state.page + 1,
+      pages: safePages,
+    });
+    hosts.forEach(function (host) {
+      if (!host) return;
+      host.innerHTML = "";
+      const bar = document.createElement("div");
+      bar.className = "pg-pager";
+
+      const prev = document.createElement("button");
+      prev.type = "button";
+      prev.className = "ghost-btn";
+      prev.dataset.page = "prev";
+      prev.textContent = T("pagerPrev", "上一页");
+      prev.disabled = state.page <= 0;
+
+      const mid = document.createElement("span");
+      mid.className = "pg-pager-label";
+      mid.textContent = label;
+
+      const next = document.createElement("button");
+      next.type = "button";
+      next.className = "ghost-btn";
+      next.dataset.page = "next";
+      next.textContent = T("pagerNext", "下一页");
+      next.disabled = state.page >= safePages - 1;
+
+      bar.appendChild(prev);
+      bar.appendChild(mid);
+      bar.appendChild(next);
+      host.appendChild(bar);
+    });
   }
 
   function goPage(delta) {
@@ -636,8 +666,56 @@ const M8Prompts = (() => {
       .catch(function () { setStatus(T("copyFailed", "复制没成功，手动选一下吧。"), true); });
   }
 
+  /* 新建面板里那只还没落库的例图，存成 dataURL —— 和 rec.image 同一个形状，
+     保存时原样塞进卡片里就行，不另造第二套存储。 */
+  let draftImage = "";
+
+  function showPhotoError(text) {
+    if (el.newErr) el.newErr.textContent = text || "";
+  }
+
+  /* 空态 / 预览 / 「换一张|移除」三者互斥，统一在这里切 */
+  function renderDraftPhoto() {
+    const has = !!draftImage;
+    if (el.newPreview) {
+      if (has) el.newPreview.src = draftImage;
+      el.newPreview.classList.toggle("is-hidden", !has);
+    }
+    if (el.newDropEmpty) el.newDropEmpty.classList.toggle("is-hidden", has);
+    if (el.newTools) el.newTools.classList.toggle("is-hidden", !has);
+    if (el.newDrop) el.newDrop.classList.toggle("has-image", has);
+  }
+
+  /* 点选和拖拽都走这里。非图片当场挡下并说清楚，不能静默失败 */
+  function pickDraftPhoto(file) {
+    if (!file) return;
+    if (!/^image\//.test(String(file.type || ""))) {
+      showPhotoError(T("imgNotImage", "这不是图片文件；换一张 PNG / JPG / WEBP / GIF 试试"));
+      return;
+    }
+    showPhotoError("");
+    setStatus(T("pgReadingImage", "正在读图…"));
+    readImage(file).then(function (dataUrl) {
+      if (!dataUrl) {
+        setStatus("");
+        showPhotoError(T("pgImageUnreadable", "这张图读不出来。"));
+        return;
+      }
+      draftImage = dataUrl;
+      renderDraftPhoto();
+      setStatus("");
+    });
+  }
+
+  function clearDraftPhoto() {
+    draftImage = "";
+    if (el.newPhoto) el.newPhoto.value = "";
+    renderDraftPhoto();
+    showPhotoError("");
+  }
+
   /* 「新建」不再当场往列表里塞一张空卡：那样得先在末尾找到它、再滚过去填。
-     改成先填表 —— 非模态浮层，页面照样能点，确认之后才落库，
+     改成先填表 —— 非模态居中面板，页面照样能点，确认之后才落库，
      位置就是自然顺序的最后一格。 */
   function openNewCard() {
     if (!el.newPanel) return;
@@ -645,13 +723,18 @@ const M8Prompts = (() => {
     if (el.newName) el.newName.value = "";
     if (el.newText) el.newText.value = "";
     if (el.newNote) el.newNote.value = "";
+    clearDraftPhoto();
     el.newPanel.classList.remove("is-hidden");
     if (el.newName && el.newName.focus) el.newName.focus();
   }
 
+  /* Esc / 放弃修改 / 保存之后都走这里。面板里的东西一律不落库，
+     焦点交回「新建」按钮，键盘用户下一步才有地方落。 */
   function closeNewPanel() {
     if (!el.newPanel) return;
     el.newPanel.classList.add("is-hidden");
+    clearDraftPhoto();
+    if (el.add && el.add.focus) el.add.focus();
   }
 
   /* 分类下拉每次打开重建一遍 —— 中途新建或删掉分类之后不会指向不存在的 id */
@@ -683,7 +766,7 @@ const M8Prompts = (() => {
       name: name,
       text: el.newText ? String(el.newText.value).trim() : "",
       note: el.newNote ? String(el.newNote.value).trim() : "",
-      image: "",
+      image: draftImage,
       groupId: el.newGroup ? Number(el.newGroup.value) || 0 : 0,
       at: now(),
       updatedAt: now(),
@@ -961,10 +1044,8 @@ const M8Prompts = (() => {
       searchClear: byId("pgSearchClear"),
       empty: byId("pgEmpty"),
       status: byId("pgStatus"),
-      pager: byId("pgPager"),
-      pageLabel: byId("pgPageLabel"),
-      prev: byId("pgPrev"),
-      next: byId("pgNext"),
+      pagerTop: byId("pgPagerTop"),
+      pagerBottom: byId("pgPagerBottom"),
       newPanel: byId("pgNewPanel"),
       newName: byId("pgNewName"),
       newText: byId("pgNewText"),
@@ -973,6 +1054,14 @@ const M8Prompts = (() => {
       newOk: byId("pgNewOk"),
       newCancel: byId("pgNewCancel"),
       newX: byId("pgNewX"),
+      newDrop: byId("pgNewDrop"),
+      newDropEmpty: byId("pgNewDropEmpty"),
+      newPhoto: byId("pgNewPhoto"),
+      newPreview: byId("pgNewPreview"),
+      newTools: byId("pgNewTools"),
+      newSwap: byId("pgNewSwap"),
+      newClear: byId("pgNewClear"),
+      newErr: byId("pgNewErr"),
       delModal: byId("pgDelModal"),
       delTitle: byId("pgDelTitle"),
       delText: byId("pgDelText"),
@@ -1021,11 +1110,56 @@ const M8Prompts = (() => {
     render();
 
     if (el.add) el.add.addEventListener("click", openNewCard);
-    if (el.prev) el.prev.addEventListener("click", function () { goPage(-1); });
-    if (el.next) el.next.addEventListener("click", function () { goPage(1); });
+    /* 上下一组共用 data-page 委派：点哪一组都是同一条 goPage，
+       夹页、重绘、滚回列表起点全都只写一遍 */
+    [el.pagerTop, el.pagerBottom].forEach(function (host) {
+      if (!host) return;
+      host.addEventListener("click", function (ev) {
+        const btn = ev.target && ev.target.closest ? ev.target.closest("[data-page]") : null;
+        if (!btn || btn.disabled) return;
+        goPage(btn.dataset.page === "prev" ? -1 : 1);
+      });
+    });
     if (el.newOk) el.newOk.addEventListener("click", submitNewCard);
     if (el.newCancel) el.newCancel.addEventListener("click", closeNewPanel);
     if (el.newX) el.newX.addEventListener("click", closeNewPanel);
+    /* 例图：点框选、把图拖进来、换一张、移除。三种入口最后都落到 pickDraftPhoto */
+    if (el.newPhoto) {
+      el.newPhoto.addEventListener("change", function () {
+        pickDraftPhoto(el.newPhoto.files && el.newPhoto.files[0]);
+      });
+    }
+    if (el.newDrop) {
+      el.newDrop.addEventListener("click", function (ev) {
+        /* 点在隐形的 file input 上会自己弹窗，别再来一次 */
+        if (ev.target === el.newPhoto) return;
+        if (el.newPhoto && el.newPhoto.click) el.newPhoto.click();
+      });
+      el.newDrop.addEventListener("keydown", function (ev) {
+        if (ev.key !== "Enter" && ev.key !== " ") return;
+        ev.preventDefault();
+        if (el.newPhoto && el.newPhoto.click) el.newPhoto.click();
+      });
+      el.newDrop.addEventListener("dragover", function (ev) {
+        ev.preventDefault();
+        el.newDrop.classList.add("is-drop");
+      });
+      el.newDrop.addEventListener("dragleave", function () {
+        el.newDrop.classList.remove("is-drop");
+      });
+      el.newDrop.addEventListener("drop", function (ev) {
+        ev.preventDefault();
+        el.newDrop.classList.remove("is-drop");
+        const dt = ev.dataTransfer;
+        if (dt && dt.files && dt.files.length) pickDraftPhoto(dt.files[0]);
+      });
+    }
+    if (el.newSwap) {
+      el.newSwap.addEventListener("click", function () {
+        if (el.newPhoto && el.newPhoto.click) el.newPhoto.click();
+      });
+    }
+    if (el.newClear) el.newClear.addEventListener("click", clearDraftPhoto);
     if (el.newPanel) {
       el.newPanel.addEventListener("keydown", function (ev) {
         if (ev.key === "Escape") { closeNewPanel(); return; }
@@ -1060,8 +1194,19 @@ const M8Prompts = (() => {
       });
     }
 
+    /* Esc 逐层退：先关弹窗，再关新建面板。新建面板不是模态的，
+       但它在最上层，键盘用户的直觉是先撤掉眼前这一层 */
     document.addEventListener("keydown", function (ev) {
-      if (ev.key === "Escape") { closeModal(); closeNameModal(); }
+      if (ev.key !== "Escape") return;
+      if (el.delModal && !el.delModal.classList.contains("is-hidden")) {
+        closeModal();
+        return;
+      }
+      if (el.nameModal && !el.nameModal.classList.contains("is-hidden")) {
+        closeNameModal();
+        return;
+      }
+      if (el.newPanel && !el.newPanel.classList.contains("is-hidden")) closeNewPanel();
     });
 
     Promise.all([loadCards(), loadGroups()]).then(function (res) {

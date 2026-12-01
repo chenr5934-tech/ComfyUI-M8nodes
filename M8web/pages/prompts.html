@@ -51,13 +51,11 @@
           </div>
           <div class="pg-groups" id="pgGroups"></div>
 
+          <!-- 分页条上下各一组：同一个渲染函数往这两个挂载点各画一次，状态天然同步。
+               只有一页时也画出来（「第 1 / 1 页」，两侧按钮置灰），不再整条藏起来。 -->
+          <div class="pg-pagerbar" id="pgPagerTop"></div>
           <div class="pg-list" id="pgList"></div>
-
-          <div class="pg-pager is-hidden" id="pgPager">
-            <button class="ghost-btn" id="pgPrev" type="button" data-i18n="pagerPrev">上一页</button>
-            <span class="pg-pager-label" id="pgPageLabel"></span>
-            <button class="ghost-btn" id="pgNext" type="button" data-i18n="pagerNext">下一页</button>
-          </div>
+          <div class="pg-pagerbar" id="pgPagerBottom"></div>
 
           <div class="blank is-hidden" id="pgEmpty">
             <span class="blank-ico" aria-hidden="true">🗂</span>
@@ -67,34 +65,63 @@
 
           <p class="status" id="pgStatus" role="status"></p>
 
-          <!-- 新建卡：非模态浮层。没有遮罩、不锁滚动 —— 填表的时候页面照样能翻、能点别的卡 -->
-          <aside class="pg-newpanel is-hidden" id="pgNewPanel" aria-label="新建一张卡">
-            <div class="pg-newpanel-head">
+          <!-- 新建卡：非模态、居中双栏。没有遮罩、不锁滚动、点外部不关 ——
+               填表的时候页面照样能翻、能点别的卡；Esc 才关。
+               左栏例图，右栏上部名称与分类并排、中部提示词正文、下部备注。 -->
+          <aside class="pg-newpanel is-hidden" id="pgNewPanel" role="dialog" aria-modal="false"
+            aria-label="新建一张卡" data-i18n-attr="aria-label:pgNewTitle">
+            <div class="pg-np-head">
               <h2 data-i18n="pgNewTitle">新建一张卡</h2>
-              <button class="ghost-btn" id="pgNewX" type="button" aria-label="关闭" data-i18n-attr="aria-label:closeLabel">×</button>
+              <button class="ghost-btn pg-np-x" id="pgNewX" type="button" aria-label="关闭" data-i18n-attr="aria-label:closeLabel">×</button>
             </div>
-            <label>
-              <span data-i18n="pgNewNameLabel">名称</span>
-              <input class="pg-input" id="pgNewName" type="text" maxlength="60" autocomplete="off"
-                data-i18n-attr="placeholder:pgNewNamePlaceholder" placeholder="比如：仰拍构图">
-            </label>
-            <label>
-              <span data-i18n="pgNewTextLabel">提示词</span>
-              <textarea class="pg-input" id="pgNewText" rows="4" spellcheck="false"
-                data-i18n-attr="placeholder:pgNewTextPlaceholder" placeholder="from below, low angle, ..."></textarea>
-            </label>
-            <label>
-              <span data-i18n="pgNewNoteLabel">备注</span>
-              <input class="pg-input" id="pgNewNote" type="text" maxlength="200" autocomplete="off"
-                data-i18n-attr="placeholder:pgNewNotePlaceholder" placeholder="什么时候用、跟哪条搭">
-            </label>
-            <label>
-              <span data-i18n="pgNewGroupLabel">分类</span>
-              <select class="pg-input" id="pgNewGroup"></select>
-            </label>
-            <div class="pg-newpanel-foot">
-              <button class="ghost-btn" id="pgNewCancel" type="button" data-i18n="cancel">取消</button>
-              <button class="gen-btn" id="pgNewOk" type="button" data-i18n="pgNewOk">加进去</button>
+
+            <div class="pg-np-body">
+              <div class="pg-np-media">
+                <div class="pg-np-drop" id="pgNewDrop" role="button" tabindex="0"
+                  aria-label="点这里选一张例图" data-i18n-attr="aria-label:imgDropAria">
+                  <input type="file" id="pgNewPhoto" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+                  <div class="pg-np-drop-empty" id="pgNewDropEmpty">
+                    <span class="pg-np-drop-ico" aria-hidden="true">＋</span>
+                    <p class="pg-np-drop-hint" data-i18n="imgDropHint">点这里选一张图，或把图拖进来</p>
+                    <p class="pg-np-drop-sub" data-i18n="imgDropFormats">支持 PNG / JPG / WEBP / GIF</p>
+                  </div>
+                  <img class="pg-np-preview is-hidden" id="pgNewPreview" alt="例图预览">
+                </div>
+                <div class="pg-np-media-tools is-hidden" id="pgNewTools">
+                  <button class="ghost-btn" id="pgNewSwap" type="button" data-i18n="imgSwap">换一张</button>
+                  <button class="ghost-btn" id="pgNewClear" type="button" data-i18n="imgClear">移除</button>
+                </div>
+                <p class="pg-np-err" id="pgNewErr" role="status"></p>
+              </div>
+
+              <div class="pg-np-fields">
+                <div class="pg-np-row">
+                  <label class="pg-np-field">
+                    <span data-i18n="pgNewNameLabel">名称</span>
+                    <input class="pg-input" id="pgNewName" type="text" maxlength="60" autocomplete="off"
+                      data-i18n-attr="placeholder:pgNewNamePlaceholder" placeholder="比如：仰拍构图">
+                  </label>
+                  <label class="pg-np-field">
+                    <span data-i18n="pgNewGroupLabel">分类</span>
+                    <select class="pg-input" id="pgNewGroup"></select>
+                  </label>
+                </div>
+                <label class="pg-np-field pg-np-field-grow">
+                  <span data-i18n="pgNewTextLabel">提示词</span>
+                  <textarea class="pg-input" id="pgNewText" spellcheck="false"
+                    data-i18n-attr="placeholder:pgNewTextPlaceholder" placeholder="from below, low angle, ..."></textarea>
+                </label>
+                <label class="pg-np-field">
+                  <span data-i18n="pgNewNoteLabel">备注</span>
+                  <input class="pg-input" id="pgNewNote" type="text" maxlength="200" autocomplete="off"
+                    data-i18n-attr="placeholder:pgNewNotePlaceholder" placeholder="什么时候用、跟哪条搭">
+                </label>
+              </div>
+            </div>
+
+            <div class="pg-np-foot">
+              <button class="ghost-btn" id="pgNewCancel" type="button" data-i18n="newDiscard">放弃修改</button>
+              <button class="gen-btn" id="pgNewOk" type="button" data-i18n="newSave">保存</button>
             </div>
           </aside>
         </section>
