@@ -281,3 +281,75 @@
 }
 .oc-search-clear:hover { color: var(--text-1); }
 .oc-search-clear.is-hidden { display: none; }
+
+/* ---- OC 卡面：与提示词一致的窄卡多列 ----
+   原来 .oc-list 是单列 grid、.oc-row 是横排（左 176px 缩略图 + 右侧整宽文本），
+   一条就占满一行。这里改成和提示词工坊同一套瀑布流：卡片纵向、图占满宽。 */
+.oc {
+  width: min(1560px, calc(100% - 32px));
+}
+
+.oc-list {
+  display: block;
+  columns: 3 320px;
+  column-gap: 12px;
+}
+
+.oc-row {
+  flex-direction: column;
+  break-inside: avoid;
+  margin: 0 0 12px;
+  padding: 12px;
+  gap: 10px;
+}
+
+.oc-photo {
+  flex: none;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+}
+
+.oc-body {
+  width: 100%;
+}
+
+.oc-prompt {
+  min-height: 120px;
+  font-size: 12px;
+}
+
+@media (max-width: 1100px) {
+  .oc-list { columns: 2 280px; }
+}
+
+@media (max-width: 720px) {
+  .oc-list { columns: 1; }
+  .oc-photo { width: 100%; max-width: none; }
+}
+/* ---- OC 卡面 end ---- */
+
+/* M8-FIX2: 密排 + 画布封顶 */
+.oc { width: min(1720px, calc(100% - 24px)); }
+.oc-list { display: block; columns: 4 260px; column-gap: 10px; }
+.oc-list .oc-row {
+  flex-direction: column;
+  break-inside: avoid;
+  margin: 0 0 10px;
+  padding: 10px;
+  gap: 8px;
+  border-radius: 12px;
+}
+.oc-list .oc-photo { flex: none; width: 100%; height: auto; aspect-ratio: 1; }
+.oc-list .oc-body { width: 100%; }
+.oc-list .oc-name { font-size: 13px; }
+.oc-list .oc-prompt {
+  min-height: 110px;
+  padding: 6px 8px;
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+.oc-list .oc-tools button { padding: 3px 8px; font-size: 11.5px; }
+.oc-search { margin-bottom: 10px; }
+@media (max-width: 1100px) { .oc-list { columns: 3 240px; } }
+@media (max-width: 900px)  { .oc-list { columns: 2 220px; } }
+@media (max-width: 620px)  { .oc-list { columns: 1; } }
